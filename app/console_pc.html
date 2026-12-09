@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Console PC</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%238b6cff'/%3E%3Crect x='8' y='9' width='16' height='11' rx='2' fill='none' stroke='%23fff' stroke-width='2.4'/%3E%3Cpath d='M12 24h8' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="polices/polices.css">
+<style>
+  /* Console PC — cockpit en verre dépoli sur aurore, cohérent avec le panneau d'administration (même couche « verre »). */
+  :root {
+    --bg: #070910; --text: #eef0f7; --muted: #a7acbe; --muted-2: #6e7389;
+    --accent: #ff5b1f; --violet: #8b6cff; --cyan: #29c8ff; --good: #3ee08a; --warn: #f5b638; --bad: #ff5266;
+    --verre: linear-gradient(150deg, rgba(255,255,255,.10), rgba(255,255,255,.035) 45%, rgba(255,255,255,.02));
+    --verre-bord: rgba(255,255,255,.12); --reflet: inset 0 1px 0 rgba(255,255,255,.16);
+    --ombre: 0 22px 50px -26px rgba(0,0,0,.85); --flou: blur(20px) saturate(170%); --champ: rgba(0,0,0,.25);
+    --police: "Archivo", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; --mono: "Martian Mono", "Cascadia Mono", Consolas, monospace;
+    --glisse: cubic-bezier(.16, .84, .24, 1); --ressort: cubic-bezier(.2, 1.35, .4, 1);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { min-height: 100%; overflow-x: clip; }
+  body { margin: 0; color: var(--text); font: 14px/1.5 var(--police); -webkit-font-smoothing: antialiased;
+    background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--violet) 15%, var(--bg)), var(--bg) 60%) fixed, var(--bg); }
+  body::before { content: ""; position: fixed; inset: -25%; z-index: 0; pointer-events: none; opacity: .95; filter: blur(80px) saturate(1.35);
+    background: radial-gradient(34% 30% at 16% 22%, color-mix(in srgb, var(--violet) 60%, transparent), transparent 70%),
+      radial-gradient(30% 34% at 84% 16%, color-mix(in srgb, var(--cyan) 46%, transparent), transparent 72%),
+      radial-gradient(38% 30% at 66% 88%, color-mix(in srgb, var(--accent) 48%, transparent), transparent 70%);
+    animation: aurore 36s ease-in-out infinite alternate; }
+  @keyframes aurore { 50% { transform: translate3d(5%, -4%, 0) rotate(7deg) scale(1.08); } 100% { transform: translate3d(-4%, 4%, 0) rotate(-5deg) scale(.97); } }
+  a { color: inherit; }
+  .verre { background: var(--verre); border: 1px solid var(--verre-bord); border-radius: 18px; -webkit-backdrop-filter: var(--flou); backdrop-filter: var(--flou);
+    box-shadow: var(--reflet), var(--ombre); }
+  .app { position: relative; z-index: 1; max-width: 1840px; margin: 0 auto; padding: 0 24px 60px; }
+
+  /* Barre du haut */
+  header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 14px; padding: 14px 0; margin: 0 calc(50% - 50vw); padding-inline: calc(50vw - 50%);   /* bandeau sur toute la fenêtre, contenu aligné sur la page */
+    background: color-mix(in srgb, var(--bg) 45%, transparent); -webkit-backdrop-filter: blur(24px) saturate(170%); backdrop-filter: blur(24px) saturate(170%);
+    border-bottom: 1px solid var(--verre-bord); }
+  .logo { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; flex: none;
+    background: linear-gradient(135deg, var(--violet), var(--cyan)); box-shadow: 0 0 24px -4px color-mix(in srgb, var(--violet) 80%, transparent); }
+  .titre { min-width: 0; flex: 1 1 0; }   /* c'est le titre (tronqué « … ») qui cède la place, jamais la barre des pages ni le bouton */
+  .titre b { display: block; font-size: 17px; letter-spacing: -.01em; font-stretch: 88%; }
+  .titre span { display: block; color: var(--muted); font-size: 12.5px; font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; flex: none; }
+  .actions button { white-space: nowrap; }
+  button, a.bouton { font: inherit; font-size: 13px; font-weight: 600; border-radius: 12px; padding: 8px 14px; cursor: pointer; color: var(--text); text-decoration: none;
+    border: 1px solid var(--verre-bord); background: rgba(255,255,255,.08); box-shadow: var(--reflet); display: inline-flex; align-items: center; gap: 7px;
+    transition: transform .25s var(--ressort), background .15s, box-shadow .2s; }
+  button:hover:not(:disabled), a.bouton:hover { background: rgba(255,255,255,.14); transform: translateY(-1px); }
+  button:active:not(:disabled) { transform: scale(.96); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.principal { border-color: transparent; color: #fff; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 90%, #fff 10%), color-mix(in srgb, var(--accent) 70%, var(--violet) 30%));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 10px 24px -12px color-mix(in srgb, var(--accent) 85%, transparent); }
+  button.petit { padding: 5px 10px; font-size: 12px; border-radius: 10px; }
+  button.danger { color: var(--bad); }
+
+  /* Navigation du site (même liste et même style que le panneau : la page courante est surlignée, retour en un clic) */
+  .nav-site { display: flex; gap: 4px; align-items: center; margin: 0 auto; padding: 4px; border-radius: 14px; background: var(--champ);
+    border: 1px solid var(--verre-bord); overflow-x: auto; scrollbar-width: none; min-width: 0; }
+  .nav-site a { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: 10px; color: var(--muted); text-decoration: none;
+    font-size: 13px; font-weight: 600; white-space: nowrap; transition: background .15s, color .15s; }
+  .nav-site a:hover { color: var(--text); background: rgba(255,255,255,.08); }
+  .nav-site a[aria-current="page"] { color: var(--text); background: linear-gradient(120deg, color-mix(in srgb, var(--violet) 32%, transparent), color-mix(in srgb, var(--cyan) 16%, transparent));
+    box-shadow: var(--reflet); }
+  a.logo { text-decoration: none; }
+  /* Onglets */
+  #onglets { display: flex; flex-wrap: wrap; gap: 6px; padding: 16px 0 6px; }
+  @media (max-width: 860px) { #onglets { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } }
+  #onglets button { background: transparent; border-color: transparent; box-shadow: none; color: var(--muted); white-space: nowrap; }
+  #onglets button.actif { color: var(--text); background: linear-gradient(120deg, color-mix(in srgb, var(--violet) 30%, transparent), color-mix(in srgb, var(--cyan) 16%, transparent));
+    border-color: var(--verre-bord); box-shadow: var(--reflet), 0 8px 22px -12px color-mix(in srgb, var(--violet) 90%, transparent); }
+  #onglets .compte { margin-left: 4px; font-family: var(--mono); font-size: 11px; padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 30%, transparent); }
+  .page { display: none; }
+  .page.actif { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; animation: entree .6s var(--glisse) both; }
+  @keyframes entree { from { opacity: 0; transform: translateY(18px); filter: blur(5px); } to { opacity: 1; transform: none; filter: none; } }
+  /* Cartes en cascade à l'ouverture d'un onglet (contenus re-rendus seulement s'ils changent : pas de rejeu chaque minute). */
+  #materiel > .verre, #securite > .grille > .verre, .jauges > .verre, .resume > .verre, [data-page="apercu"] > .grille > .verre { animation: monte .6s var(--glisse) both; }
+  :is(#materiel, #securite > .grille, .jauges, .resume, [data-page="apercu"] > .grille) > .verre:nth-child(2) { animation-delay: .04s; }
+  :is(#materiel, #securite > .grille, .jauges, .resume, [data-page="apercu"] > .grille) > .verre:nth-child(3) { animation-delay: .08s; }
+  :is(#materiel, #securite > .grille, .jauges, .resume, [data-page="apercu"] > .grille) > .verre:nth-child(4) { animation-delay: .12s; }
+  :is(#materiel, #securite > .grille, .jauges, .resume, [data-page="apercu"] > .grille) > .verre:nth-child(n+5) { animation-delay: .16s; }
+  @keyframes monte { from { opacity: 0; transform: translateY(14px) scale(.985); } }
+  .jauge .valeur { animation: remplir 1.1s var(--glisse) .15s backwards; }
+  @keyframes remplir { from { stroke-dashoffset: 226.2; } }
+
+  .grille { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); grid-auto-flow: dense; }
+  .carte { padding: 20px 22px; min-width: 0; }
+  /* Cartes à tableau ou longue liste : deux colonnes de la grille dès qu'il y a la place (sinon cellules écrasées). */
+  @media (min-width: 760px) { .carte.large { grid-column: span 2; } }
+  .volumes { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 26px; }
+  .volumes .ligne { display: block; border-top: 0; border-bottom: 1px solid rgba(255,255,255,.07); padding: 9px 0; }
+  .volumes .ligne > div:first-child { display: flex; justify-content: space-between; gap: 10px; }
+  .carte h2 { margin: 0 0 4px; font-size: 15.5px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+  .carte .sous { color: var(--muted); font-size: 12.5px; margin: 0 0 14px; }
+  .etiquette { font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted-2); }
+  .mono { font-family: var(--mono); }
+  .vide { color: var(--muted); font-size: 13px; }
+
+  /* Héros : score + jauges */
+  .heros { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 18px; }
+  .score { padding: 22px; display: grid; justify-items: center; text-align: center; gap: 6px; }
+  .anneau { position: relative; width: 190px; height: 190px; }
+  .anneau svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .anneau .piste { stroke: rgba(255,255,255,.08); }
+  .anneau .valeur { transition: stroke-dashoffset 1.4s var(--glisse), stroke .4s; filter: drop-shadow(0 0 8px currentColor); }
+  .anneau .centre { position: absolute; inset: 0; display: grid; place-content: center; }
+  .anneau .centre b { font-family: var(--mono); font-size: 52px; font-weight: 500; letter-spacing: -.04em; line-height: 1; }
+  .anneau .centre span { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .niveau { font-weight: 700; font-size: 15px; text-transform: capitalize; }
+  .jauges { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
+  .jauge { padding: 16px; display: grid; justify-items: center; gap: 4px; position: relative; overflow: hidden; }
+  .jauge svg { width: 118px; height: 118px; transform: rotate(135deg); }
+  .jauge .valeur { transition: stroke-dashoffset .9s var(--glisse), stroke .4s; filter: drop-shadow(0 0 6px currentColor); }
+  .jauge .chiffre { position: absolute; top: 52px; left: 0; right: 0; text-align: center; font-family: var(--mono); font-size: 22px; }
+  .jauge .chiffre small { font-size: 12px; color: var(--muted); }
+  .jauge .nom { font-weight: 650; font-size: 13px; margin-top: -10px; }
+  .jauge .detail { color: var(--muted); font-size: 11.5px; font-family: var(--mono); text-align: center; }
+
+  /* Listes, tableaux, voyants */
+  .ligne { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.07); }
+  .ligne:first-child { border-top: 0; }
+  .ligne .texte { flex: 1; min-width: 0; }
+  .ligne .texte small { display: block; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+  .point { width: 9px; height: 9px; border-radius: 50%; flex: none; box-shadow: 0 0 10px currentColor; background: currentColor; }
+  .bon { color: var(--good); } .moyen { color: var(--warn); } .mauvais { color: var(--bad); } .info { color: var(--cyan); }
+  .badge { font-family: var(--mono); font-size: 10.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+  .points { font-family: var(--mono); font-size: 12px; color: var(--bad); white-space: nowrap; }
+  .tableau { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  /* break-word (et non anywhere) : une cellule courte ne se coupe jamais lettre par lettre ; le tableau défile plutôt (.tableau). */
+  th, td { text-align: left; padding: 8px 10px; vertical-align: top; overflow-wrap: break-word; }
+  thead th, td.mono, td.court { white-space: nowrap; }
+  thead th { font-family: var(--mono); font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; color: var(--muted-2); font-weight: 500; border-bottom: 1px solid var(--verre-bord); }
+  tbody tr { border-top: 1px solid rgba(255,255,255,.06); }
+  tbody tr:hover { background: rgba(255,255,255,.03); }
+  .barre { height: 7px; border-radius: 99px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .barre span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--cyan), var(--violet)); transition: width 1s var(--glisse); }
+  .barre span.plein { background: linear-gradient(90deg, var(--warn), var(--bad)); }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font-size: 13px; }
+  .kv dt { color: var(--muted); } .kv dd { margin: 0; font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }
+  .alerte { padding: 14px 18px; border-color: color-mix(in srgb, var(--bad) 45%, var(--verre-bord));
+    background: linear-gradient(135deg, color-mix(in srgb, var(--bad) 18%, transparent), rgba(255,255,255,.03)); }
+  .resume { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .resume .verre { padding: 14px 16px; cursor: pointer; transition: transform .3s var(--ressort); }
+  .resume .verre:hover { transform: translateY(-2px); }
+  .resume b { display: block; font-family: var(--mono); font-size: 26px; font-weight: 500; }
+  .resume span { color: var(--muted); font-size: 12px; }
+
+  .mini-console { margin: 6px 0 16px; } .mini-console .tete { display: flex; align-items: center; gap: 10px; } .mini-console progress { width: 100%; }
+  .mini-console pre { margin: 8px 0; padding: 12px 14px; border-radius: 12px; background: rgba(0,0,0,.45); color: #b8f5cf; font: 12px/1.5 var(--mono); max-height: 190px; overflow: auto; white-space: pre-wrap; }
+  .mini-console .conseil-alerte { color: #ffb86b; } .mini-console .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  /* Courbes */
+  .courbe { width: 100%; height: 240px; display: block; }
+  .courbe .grille-l { stroke: rgba(255,255,255,.06); }
+  .courbe text { fill: var(--muted-2); font: 10px var(--mono); }
+  /* Survol (souris ou doigt) : ligne verticale, points et infobulle avec l'heure et chaque valeur. */
+  .zone-courbe { position: relative; }
+  .courbe .trou { fill: rgba(150,155,175,.13); } .courbe .trou.sans_mesure { fill: rgba(255,170,60,.07); stroke: rgba(255,170,60,.28); stroke-dasharray: 4 4; }
+  .courbe { touch-action: pan-y; cursor: crosshair; }
+  .courbe .curseur { stroke: rgba(255,255,255,.35); stroke-dasharray: 3 3; }
+  .bulle-courbe { position: absolute; top: 6px; z-index: 2; pointer-events: none; min-width: 170px; padding: 9px 12px; border-radius: 12px; font-size: 12px;
+    background: rgba(16,18,30,.9); border: 1px solid var(--verre-bord); box-shadow: var(--reflet), var(--ombre); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+    transition: left .12s var(--glisse), opacity .15s; }
+  .bulle-courbe b { display: block; font-family: var(--mono); font-weight: 500; margin-bottom: 4px; }
+  .bulle-courbe div { display: flex; align-items: center; gap: 8px; } .bulle-courbe div span:last-child { margin-left: auto; font-family: var(--mono); }
+  .bulle-courbe .point { width: 7px; height: 7px; }
+  .legende { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .legende button { padding: 3px 10px; font-size: 12px; border-radius: 999px; }
+  .legende button.off { opacity: .35; }
+  .segment { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--champ); border: 1px solid var(--verre-bord); }
+  .segment button { background: transparent; border: 0; box-shadow: none; padding: 4px 11px; border-radius: 9px; color: var(--muted); }
+  .segment button.actif { background: rgba(255,255,255,.14); color: var(--text); box-shadow: var(--reflet); }
+
+  .etat-tache { padding: 12px 16px; font-size: 13px; display: flex; gap: 10px; align-items: center; }
+  .tourne { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255,255,255,.2); border-top-color: var(--cyan); animation: tourne .8s linear infinite; flex: none; }
+  @keyframes tourne { to { transform: rotate(360deg); } }
+  #toast { position: fixed; right: 20px; bottom: 20px; z-index: 50; max-width: min(440px, calc(100vw - 40px)); padding: 12px 16px; border-radius: 14px;
+    background: rgba(16,18,30,.92); border: 1px solid var(--verre-bord); box-shadow: var(--reflet), var(--ombre); backdrop-filter: blur(24px);
+    opacity: 0; transform: translateY(16px); transition: opacity .25s, transform .4s var(--ressort); pointer-events: none; }
+  #toast.visible { opacity: 1; transform: none; }
+  .voile { position: fixed; inset: 0; z-index: 60; display: none; place-items: center; background: rgba(4,6,14,.55); padding: 20px; }
+  .voile.ouvert { display: grid; }
+  .voile .verre { max-width: 420px; padding: 26px; text-align: center; background: rgba(16,18,30,.92); }
+  /* Score cliquable + fenêtre « d'où vient le score » */
+  .score { cursor: pointer; transition: transform .35s var(--ressort), box-shadow .25s; }
+  .score:hover { transform: translateY(-3px); box-shadow: var(--reflet), var(--ombre), 0 0 0 1px color-mix(in srgb, var(--violet) 45%, transparent); }
+  .score:focus-visible, [data-aller]:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+  .lien-detail { font-size: 12.5px; font-weight: 600; color: var(--cyan); }
+  [data-aller] { cursor: pointer; }
+  .voile.ouvert { animation: voile .25s ease both; } .voile.ouvert > .verre { animation: fenetre .45s var(--ressort) both; }
+  @keyframes voile { from { opacity: 0; } } @keyframes fenetre { from { opacity: 0; transform: translateY(18px) scale(.95); } }
+  #voile-score .verre { max-width: 620px; width: 100%; max-height: calc(100vh - 40px); overflow-y: auto; text-align: left; }
+  .detail-total { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 4px 0 14px; }
+  .detail-total b { font-family: var(--mono); font-size: 40px; font-weight: 500; letter-spacing: -.03em; }
+  .critere { display: grid; grid-template-columns: 22px 1fr auto; gap: 4px 10px; align-items: start; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.07); }
+  .critere .ok { color: var(--good); } .critere .points { padding-top: 1px; }
+  .critere small { display: block; color: var(--muted); font-size: 12px; }
+  .critere button { grid-column: 2; justify-self: start; margin-top: 4px; }
+
+  /* Solutions : étapes + boutons sous chaque point perdu, constats de sécurité, ventilation, démarrage */
+  details.solution { margin: 2px 0 10px 22px; font-size: 13px; }
+  details.solution summary { cursor: pointer; color: var(--cyan); font-size: 12.5px; width: fit-content; }
+  details.solution ol { margin: 8px 0; padding-left: 20px; color: var(--muted); line-height: 1.5; }
+  details.solution .actions, .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  button.uac::after { content: " 🛡"; font-size: 11px; }
+  .constat { border-top: 1px solid rgba(255,255,255,.06); padding: 10px 0; }
+  .constat:first-of-type { border-top: 0; }
+  .constat label.choix { display: flex; gap: 8px; align-items: center; font-size: 13px; margin: 4px 0 0 22px; cursor: pointer; }
+  .pastille { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 99px; background: rgba(255,255,255,.08); color: var(--muted); margin-left: 6px; }
+  .pastille.mauvais { background: rgba(255,90,90,.16); color: var(--bad); } .pastille.bon { background: rgba(62,224,138,.14); color: var(--good); }
+  .modes-ventilo { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 6px 0 12px; }
+  .modes-ventilo button { display: grid; justify-items: center; gap: 6px; padding: 12px 6px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); border-radius: 12px; color: var(--muted); }
+  .modes-ventilo button.actif { border-color: var(--cyan); color: var(--text); background: rgba(80,200,255,.10); }
+  .modes-ventilo svg { width: 30px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; }
+  /* Supervision : sous-scores, seuils, incidents, activité */
+  .sous-scores { display: grid; gap: 7px; width: 100%; margin: 12px 0 4px; }
+  .sous-scores > div { display: grid; grid-template-columns: 70px 1fr 30px; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+  .sous-scores b { font-family: var(--mono); font-weight: 500; color: var(--text); text-align: right; }
+  .seuils-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px 18px; }
+  .seuils-form label { display: flex; justify-content: space-between; gap: 10px; align-items: center; font-size: 13px; }
+  .seuils-form input { width: 86px; padding: 6px 8px; border-radius: 9px; background: var(--champ); border: 1px solid var(--verre-bord); color: var(--text); font: 13px var(--mono); }
+  .mini-courbe { width: 100%; height: 70px; display: block; }
+  .en-cours { color: var(--warn); font-weight: 600; }
+  #b-arreter[hidden], #nav-site[hidden] { display: none; }
+  .nav-site { flex: none; }
+  @media (max-width: 1100px) { header { flex-wrap: wrap; } .nav-site { order: 3; flex: 1 1 100%; margin: 2px 0 0; } }
+  @media (max-width: 860px) { .heros { grid-template-columns: 1fr; } .app { padding-inline: 14px; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+  /* Arrivée depuis une autre page du site : entrée douce (View Transitions entre documents). */
+  @media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
+  ::view-transition-old(root) { animation: vt-sortie .28s ease-in both; }
+  ::view-transition-new(root) { animation: vt-entree .55s var(--glisse) .1s both; }
+  @keyframes vt-sortie { to { opacity: 0; filter: blur(6px); } }
+  @keyframes vt-entree { from { opacity: 0; transform: translateY(18px); filter: blur(8px); } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <a class="logo" id="lien-accueil" href="./" title="Accueil du site" aria-label="Accueil du site"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></a>
+    <div class="titre"><b>Console PC</b><span id="sous-titre">chargement…</span></div>
+    <nav class="nav-site" id="nav-site" aria-label="Pages du site"></nav>
+    <div class="actions">
+      <button class="principal" id="b-rechercher">Rechercher les mises à jour</button>
+      <button class="danger" id="b-arreter" hidden title="Arrête la supervision et l'icône près de l'horloge">Arrêter la Console PC</button>
+    </div>
+  </header>
+  <nav id="onglets">
+    <button data-page="apercu" class="actif">Vue d'ensemble</button>
+    <button data-page="materiel">Matériel</button>
+    <button data-page="capteurs">Capteurs &amp; historique</button>
+    <button data-page="disques">Disques</button>
+    <button data-page="reseau">Réseau</button>
+    <button data-page="programmes">Programmes</button>
+    <button data-page="journal">Journal Windows <span class="compte" id="nb-journal" hidden></span></button>
+    <button data-page="incidents">Incidents &amp; alertes <span class="compte" id="nb-incidents" hidden></span></button>
+    <button data-page="maj">Mises à jour <span class="compte" id="nb-maj" hidden></span></button>
+    <button data-page="securite">Sécurité</button>
+    <button data-page="nettoyage">Nettoyage &amp; démarrage</button>
+  </nav>
+  <div id="taches"></div>
+  <div id="mini-console" hidden></div>
+
+  <section class="page actif" data-page="apercu">
+    <div class="heros">
+      <div class="verre score" id="carte-score" role="button" tabindex="0" title="Voir le détail du score" aria-haspopup="dialog">
+        <div class="etiquette">Score global du PC</div>
+        <div class="anneau"><svg viewBox="0 0 200 200"><circle class="piste" cx="100" cy="100" r="86" fill="none" stroke-width="14"/>
+          <circle id="score-arc" class="valeur" cx="100" cy="100" r="86" fill="none" stroke-width="14" stroke-linecap="round" stroke="currentColor"/></svg>
+          <div class="centre"><b id="score-chiffre">–</b><span>sur 100</span></div></div>
+        <div class="niveau" id="score-niveau"></div>
+        <div class="sous-scores" id="sous-scores"></div>
+        <div class="vide" id="score-maj"></div>
+        <span class="lien-detail">Voir le détail du calcul →</span>
+      </div>
+      <div style="display:grid; gap:18px; min-width:0">
+        <div class="jauges" id="jauges"></div>
+        <div class="resume" id="resume"></div>
+      </div>
+    </div>
+    <div class="verre carte" id="pc-gere" hidden><b>PC géré par une entreprise</b><p class="sous" style="margin:4px 0 0">Demande à ton service informatique avant d'appliquer une correction ou une mise à jour : certains réglages sont voulus.</p></div>
+    <div class="grille">
+      <div class="verre carte"><h2>Pour gagner des points</h2><p class="sous">Ce qui fait baisser le score, du plus important au moins important.</p><div id="pertes"></div></div>
+      <div class="verre carte"><h2>En ce moment</h2><p class="sous">Réseau, disque et programmes qui consomment le plus.</p><div id="en-direct"></div></div>
+    </div>
+  </section>
+
+  <section class="page" data-page="materiel"><div class="verre carte" id="sante-materiel" style="margin-bottom:18px"></div><div class="grille" id="materiel"></div>
+    <div class="verre carte"><h2>Pilotes</h2><p class="sous">Pilotes des appareils (hors pilotes Microsoft génériques). En orange : plus de 2 ans. S'il existe un pilote plus récent, mets-le à jour ; sinon acquitte-le : il ne compte plus dans la note.</p><div class="actions" id="pilotes-actions" style="margin-bottom:10px; flex-wrap:wrap"></div><div class="tableau" id="pilotes"></div></div>
+  </section>
+
+  <section class="page" data-page="capteurs">
+    <div id="capteurs-activer"></div>
+    <div class="verre carte">
+      <div style="display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:center">
+        <div><h2>Historique</h2><p class="sous" style="margin:0">Charge et températures. Zone grise : PC éteint (à 0) ; zone orange : allumé mais pas de mesure. Jusqu'à 24 h : mesures toutes les 30 s ; au-delà : moyennes sur 10 min (30 jours gardés).</p></div>
+        <div class="segment" id="periode"><button data-p="15min">15 min</button><button data-p="1h" class="actif">1 h</button><button data-p="6h">6 h</button><button data-p="24h">24 h</button><button data-p="3j">3 jours</button><button data-p="7j">7 jours</button><button data-p="30j">30 jours</button></div>
+      </div>
+      <div class="zone-courbe"><svg class="courbe" id="courbe" viewBox="0 0 800 240" preserveAspectRatio="none"></svg><div class="bulle-courbe" id="bulle-courbe" hidden></div></div>
+      <div class="legende" id="legende"></div>
+    </div>
+    <div class="grille" id="capteurs"></div>
+  </section>
+
+  <section class="page" data-page="disques"><div id="disques" style="display:grid; gap:18px"></div></section>
+  <section class="page" data-page="reseau"><div id="reseau" style="display:grid; gap:18px"></div></section>
+  <section class="page" data-page="programmes"><div id="programmes" style="display:grid; gap:18px"></div></section>
+  <section class="page" data-page="journal"><div id="journal" style="display:grid; gap:18px"></div></section>
+  <section class="page" data-page="incidents"><div id="incidents" style="display:grid; gap:18px"></div>
+    <div class="verre carte" style="margin-top:18px"><h2>Seuils d'alerte</h2><p class="sous">Au-delà de ces valeurs (plusieurs mesures de suite), un incident s'ouvre et une notification Windows apparaît près de l'horloge.</p>
+      <form class="seuils-form" id="form-seuils"></form>
+      <div style="display:flex; gap:10px; margin-top:14px; flex-wrap:wrap"><button class="principal" id="b-seuils">Enregistrer les seuils</button><button id="b-seuils-defaut">Valeurs par défaut</button></div></div></section>
+  <section class="page" data-page="maj"><div id="maj"></div></section>
+  <section class="page" data-page="securite"><div id="securite" style="display:grid; gap:18px"></div></section>
+  <section class="page" data-page="nettoyage"><div id="nettoyage" style="display:grid; gap:18px"></div><div id="demarrage" style="margin-top:18px"></div></section>
+</div>
+<div id="toast"></div>
+<div class="voile" id="voile-score" role="dialog" aria-modal="true" aria-labelledby="titre-score"><div class="verre">
+  <div style="display:flex; justify-content:space-between; align-items:center; gap:12px"><h2 id="titre-score" style="margin:0">D'où vient le score</h2><button class="petit" id="fermer-score" aria-label="Fermer">Fermer</button></div>
+  <div id="detail-score"></div></div></div>
+<div class="voile" id="voile-connexion"><div class="verre"><h2 style="margin-top:0">Connexion nécessaire</h2>
+  <p class="vide">Connecte-toi d'abord au panneau d'administration (compte avec la permission « Infrastructure »), puis recharge cette page.</p>
+  <a class="bouton" id="lien-connexion" href="./">Ouvrir le panneau</a></div></div>
+
+<script>
+"use strict";
+// Changement de page animé : la page d'arrivée lit d'où l'on vient pour choisir le sens du glissement.
+addEventListener("pageswap", () => { try { sessionStorage.setItem("vt-depuis", location.href); } catch {} });
+const BASE =location.pathname.replace(/\/pc\/?$/, "");
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+let ETAT = null, page = "apercu", periode = "1h", seriesOff = new Set();
+$("#lien-connexion").href = $("#lien-accueil").href = (BASE || "") + "/";
+// Navigation du site : mêmes pages que le panneau, la Console PC surlignée.
+$("#nav-site").innerHTML = [["/", "Accueil"], ["/dashboard", "Dashboard"], ["/ia", "Intelligence artificielle"], ["/administration", "Administration"], ["/pc", "Console PC"]]
+  .map(([c, t]) => `<a href="${esc((BASE || "") + c)}"${c === "/pc" ? ' aria-current="page"' : ""}>${t}</a>`).join("");
+{ // Téléphone : la barre défile ; amener la page courante en vue.
+  const nav = $("#nav-site"), cour = nav.querySelector("[aria-current]");
+  nav.scrollLeft += Math.max(0, cour.getBoundingClientRect().right - nav.getBoundingClientRect().right + 4); }
+
+async function api(chemin, options) {
+  const r = await fetch(BASE + chemin, options);
+  if (r.status === 401) { $("#voile-connexion").classList.add("ouvert"); throw new Error("Connexion nécessaire"); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.erreur || r.statusText);
+  return d;
+}
+// X-Console : exigé par l'application à part pour toute modification (une page d'un autre site ne peut pas l'envoyer).
+const poster = (chemin, corps) => api(chemin, { method: "POST", headers: {"Content-Type": "application/json", "X-Console": "1"}, body: JSON.stringify(corps || {}) });
+function toast(t) { const e = $("#toast"); e.textContent = t; e.classList.add("visible"); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove("visible"), 3800); }
+const couleur = (v, seuils) => v == null ? "var(--muted-2)" : v >= seuils[1] ? "var(--bad)" : v >= seuils[0] ? "var(--warn)" : "var(--good)";
+const go = v => v == null ? "–" : v.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+// Remplace le contenu seulement s'il a changé (évite de rejouer les animations au rafraîchissement d'une minute).
+const poser = (el, html) => { if (el._html !== html) { el.innerHTML = html; el._html = html; } };
+
+// ---- onglets
+document.querySelectorAll("#onglets button").forEach(b => b.addEventListener("click", () => {
+  page = b.dataset.page;
+  document.querySelectorAll("#onglets button").forEach(x => x.classList.toggle("actif", x === b));
+  document.querySelectorAll(".page").forEach(p => p.classList.toggle("actif", p.dataset.page === page));
+  if (page === "capteurs") chargerHistorique();
+  if (page === "nettoyage") chargerNettoyage();
+  if (ETAT) rendrePage();
+  history.replaceState(null, "", "#" + page);
+}));
+
+// ---- vue d'ensemble
+function anneau(score) {
+  const c = 2 * Math.PI * 86, arc = $("#score-arc");
+  arc.style.strokeDasharray = c; arc.style.strokeDashoffset = c * (1 - score / 100);
+  arc.style.color = score >= 90 ? "var(--good)" : score >= 75 ? "var(--cyan)" : score >= 50 ? "var(--warn)" : "var(--bad)";
+}
+function jauge(nom, valeur, unite, max, seuils, detail) {
+  const c = 2 * Math.PI * 48 * .75, pct = valeur == null ? 0 : Math.min(1, valeur / max);
+  return `<div class="verre jauge"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="48" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="10" stroke-linecap="round" stroke-dasharray="${c} 999"/>
+    <circle class="valeur" cx="60" cy="60" r="48" fill="none" stroke="currentColor" style="color:${couleur(valeur, seuils)}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${c} 999" stroke-dashoffset="${c * (1 - pct)}"/></svg>
+    <div class="chiffre">${valeur == null ? "–" : Math.round(valeur)}<small>${unite}</small></div><div class="nom">${esc(nom)}</div><div class="detail">${esc(detail || "")}</div></div>`;
+}
+// Mise à jour en place des jauges (toutes les 3 s) : l'arc glisse vers la nouvelle valeur au lieu d'être recréé.
+function majJauges(html) {
+  const zone = $("#jauges"), t = document.createElement("div"); t.innerHTML = html;
+  const neuves = t.children, vieilles = zone.children;
+  if (neuves.length !== vieilles.length) { zone.innerHTML = html; return; }
+  [...neuves].forEach((n, k) => {
+    const v = vieilles[k], arcN = n.querySelector(".valeur"), arcV = v.querySelector(".valeur");
+    arcV.setAttribute("stroke-dashoffset", arcN.getAttribute("stroke-dashoffset")); arcV.style.color = arcN.style.color;
+    for (const s of [".chiffre", ".nom", ".detail"]) if (v.querySelector(s).innerHTML !== n.querySelector(s).innerHTML) v.querySelector(s).innerHTML = n.querySelector(s).innerHTML;
+  });
+}
+function rendreDirect(d) {
+  const g = d.gpu || {}, c = d.capteurs || {};
+  majJauges([
+    jauge("Processeur", d.cpu_pct, "%", 100, [70, 90], d.cpu_mhz ? d.cpu_mhz + " MHz" : ""),
+    jauge("Carte graphique", d.gpu_pct, "%", 100, [80, 95], [g.watts != null ? Math.round(g.watts) + " W" : "", g.vram_totale_go ? go(g.vram_go) + "/" + go(g.vram_totale_go) + " Go" : ""].filter(Boolean).join(" · ")),
+    jauge("Mémoire", d.ram_pct, "%", 100, [80, 92], go(d.ram_go) + " / " + d.ram_totale_go + " Go"),
+    jauge("Temp. processeur", d.cpu_c, "°", 100, [75, 88], d.capteurs_actifs ? (c.ventilateurs || []).length + " ventilateur(s)" : "capteurs à activer"),
+    jauge("Temp. carte graph.", d.gpu_c, "°", 100, [75, 85], g.ventilo_pct != null ? "ventilateur " + Math.round(g.ventilo_pct) + " %" : ""),
+  ].join(""));
+  $("#en-direct").innerHTML = `<div class="kv"><dt>Réseau</dt><dd>↓ ${go(d.net_recu)} Mo/s · ↑ ${go(d.net_envoye)} Mo/s</dd>
+    <dt>Disques</dt><dd>lecture ${go(d.disque_lu)} Mo/s · écriture ${go(d.disque_ecrit)} Mo/s</dd>
+    <dt>Allumé depuis</dt><dd>${d.demarre_depuis_h >= 24 ? Math.floor(d.demarre_depuis_h / 24) + " j " : ""}${Math.round(d.demarre_depuis_h % 24)} h</dd></div>
+    <div class="etiquette" style="margin:14px 0 4px">Plus gros consommateurs de mémoire</div>
+    ${(d.top_ram || []).map(p => `<div class="ligne"><div class="texte">${esc(p.nom)}</div><span class="mono">${go(p.ram_mo / 1024)} Go</span></div>`).join("")}`;
+}
+function rendreApercu() {
+  const e = ETAT, s = e.score, inv = e.inventaire || {}, m = e.maj || {};
+  $("#sous-titre").textContent = [inv.machine?.nom, inv.systeme?.nom, inv.systeme?.build && "build " + inv.systeme.build].filter(Boolean).join(" · ");
+  $("#score-chiffre").textContent = s.score; $("#score-niveau").textContent = s.niveau; anneau(s.score);
+  const sousScore = (nom, x) => `<div><span>${nom}</span><div class="barre"><span style="width:${x.score}%; background:${x.score >= 90 ? "var(--good)" : x.score >= 75 ? "var(--cyan)" : x.score >= 50 ? "var(--warn)" : "var(--bad)"}"></span></div><b>${x.score}</b></div>`;
+  poser($("#sous-scores"), s.materiel ? sousScore("Matériel", s.materiel) + sousScore("Logiciel", s.logiciel) : "");
+  const nbJ = (e.journal?.categories || []).filter(g => g.materiel).reduce((t, g) => t + g.nombre, 0), nbO = (e.ouverts || []).length;
+  $("#nb-journal").hidden = !nbJ; $("#nb-journal").textContent = nbJ;
+  $("#nb-incidents").hidden = !nbO; $("#nb-incidents").textContent = nbO;
+  $("#score-maj").textContent = m.date ? "Mises à jour vérifiées le " + m.date : "Aucune recherche de mises à jour encore faite";
+  poser($("#pertes"), s.pertes.length ? s.pertes.map(p => `<div class="perte"><div class="ligne"><span class="point ${p.categorie === "sécurité" ? "mauvais" : p.categorie === "matériel" ? "moyen" : "info"}"></span>
+    <div class="texte">${esc(p.texte)}<small>${esc(p.categorie)}</small></div><span class="points">−${p.points}</span></div>${solution(p.solution, "perte:" + (p.cle || p.texte))}</div>`).join("") : `<p class="vide">Rien à améliorer : tout est au vert.</p>`);
+  const nbLog = (m.logiciels || []).length, nbWu = (m.windows || []).length, failles = new Set((m.failles || []).map(f => f.logiciel)).size;
+  const su = (cle, n) => !m.date || m.erreurs?.[cle] ? "–" : n;      // jamais « 0 » sans avoir cherché
+  const tuiles = [[su("logiciels", nbLog), "logiciel(s) à mettre à jour", "maj"], [su("windows", nbWu), "mise(s) à jour Windows", "maj"], [su("kev", failles), "logiciel(s) avec faille exploitée", "securite"],
+    [m.nvidia?.a_jour ? "✓" : m.nvidia?.disponible || "–", "pilote NVIDIA", "maj"], [m.bios?.a_jour === false ? m.bios.disponible : m.bios?.a_jour ? "✓" : "–", "BIOS", "maj"]];
+  poser($("#resume"), tuiles.map(([v, t, p]) => `<div class="verre" data-aller="${p}"><b class="${v === "✓" || v === 0 ? "bon" : "moyen"}">${esc(v)}</b><span>${esc(t)}</span></div>`).join(""));
+  const total = nbLog + nbWu + (m.nvidia?.a_jour === false ? 1 : 0);
+  $("#nb-maj").hidden = !total; $("#nb-maj").textContent = total;
+}
+
+// ---- d'où vient le score : fenêtre de détail (clic ou Entrée sur la carte Score)
+const NOMS_ONGLETS = { maj: "Mises à jour", securite: "Sécurité", materiel: "Matériel", nettoyage: "Nettoyage", capteurs: "Capteurs", disques: "Disques", reseau: "Réseau",
+  programmes: "Programmes", journal: "Journal Windows", incidents: "Incidents & alertes" };
+function detailScore() {
+  const s = ETAT?.score; if (!s) return;
+  const perdu = s.pertes.reduce((t, p) => t + p.points, 0);
+  const criteres = [...(s.criteres || [])].sort((a, b) => b.perdu - a.perdu);  // problèmes d'abord, du plus coûteux au moins coûteux
+  $("#detail-score").innerHTML = `<div class="detail-total"><b>${s.score}</b><span class="vide">score global = moyenne de matériel (${s.materiel?.score}) et logiciel (${s.logiciel?.score}) · niveau ${esc(s.niveau)}</span></div>
+    <p class="sous">Chaque score part de 100 ; chaque problème trouvé retire des points (${perdu} au total). Matériel : températures, disques, erreurs matérielles. Logiciel : sécurité, mises à jour, plantages, place, réseau. Corrige d'abord les plus gros.</p>
+    ${criteres.map(c => { const lignes = s.pertes.filter(p => p.critere === c.nom);
+      return `<div class="critere">${c.perdu ? `<span class="point ${lignes.some(p => p.categorie === "sécurité") ? "mauvais" : "moyen"}" style="margin-top:6px"></span>` : `<span class="ok">✓</span>`}
+        <div>${esc(c.nom)}${lignes.map(p => `<small>${esc(p.texte)}</small>`).join("") || `<small>Rien à signaler.</small>`}</div>
+        <span class="points">${c.perdu ? "−" + c.perdu : ""}</span>
+        ${c.perdu && c.onglet ? `<button class="petit" data-aller="${esc(c.onglet)}">Ouvrir « ${esc(NOMS_ONGLETS[c.onglet] || c.onglet)} »</button>` : ""}</div>`; }).join("")}`;
+  $("#voile-score").classList.add("ouvert"); $("#fermer-score").focus();
+}
+const fermerScore = () => { if ($("#voile-score").classList.contains("ouvert")) { $("#voile-score").classList.remove("ouvert"); $("#carte-score").focus(); } };
+function aller(onglet) {
+  const b = document.querySelector(`#onglets [data-page="${onglet}"]`); if (!b) return;
+  $("#voile-score").classList.remove("ouvert"); b.click(); scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+$("#carte-score").addEventListener("click", detailScore);
+$("#fermer-score").addEventListener("click", fermerScore);
+$("#voile-score").addEventListener("click", e => { if (e.target.id === "voile-score") fermerScore(); });
+document.addEventListener("click", e => { const x = e.target.closest("[data-aller]"); if (x && x.dataset.aller) aller(x.dataset.aller); });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") fermerScore();
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches("#carte-score, [role=button][data-aller]")) { e.preventDefault(); e.target.click(); }
+});
+
+// ---- matériel
+function carte(titre, contenu, sous, classe = "") { return `<div class="verre carte ${classe}"><h2>${esc(titre)}</h2>${sous ? `<p class="sous">${esc(sous)}</p>` : ""}${contenu}</div>`; }
+function kv(paires) { return `<dl class="kv">${paires.filter(p => p[1] != null && p[1] !== "" && typeof p[1] !== "object").map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`; }
+function rendreMateriel() {
+  const i = ETAT.inventaire;
+  if (!i) { poser($("#materiel"), carte("Inventaire", `<p class="vide">Inventaire indisponible pour l'instant.</p>`)); return; }
+  const lhm = (ETAT.direct.capteurs || {}).disques || [];
+  const santeDisque = d => { const l = lhm.find(x => x.nom && d.nom && (x.nom.includes(d.nom) || d.nom.includes(x.nom)));
+    return (l ? [l.temp_c != null ? Math.round(l.temp_c) + " °C" : "", l.vie_pct != null ? Math.round(l.vie_pct) + " % de vie" : ""].filter(Boolean).join(" · ") : "") || "—"; };
+  poser($("#materiel"), [
+    carte("Système", kv([["Nom", i.machine?.nom], ["Windows", i.systeme?.nom], ["Version", i.systeme?.version], ["Build", i.systeme?.build], ["Installé le", i.systeme?.installe], ["Démarré le", i.systeme?.demarrage]])),
+    carte("Carte mère & BIOS", kv([["Fabricant", i.carte_mere?.fabricant], ["Modèle", i.carte_mere?.modele], ["BIOS", i.bios?.version], ["Date du BIOS", i.bios?.date]])),
+    i.batterie ? carte("Batterie", kv([["Charge", ETAT.direct.batterie ? ETAT.direct.batterie.pct + " %" + (ETAT.direct.batterie.secteur ? " (sur secteur)" : "") : null],
+      ["Capacité restante", i.batterie.neuve ? Math.min(100, Math.round(100 * i.batterie.pleine / i.batterie.neuve)) + " % de la capacité d'origine" : null]])) : "",
+    carte("Processeur", (i.cpu || []).map(c => kv([["Modèle", c.nom], ["Cœurs / threads", c.coeurs + " / " + c.threads], ["Fréquence max", c.mhz + " MHz"]])).join("")),
+    carte("Carte graphique", (i.gpu || []).map(g => kv([["Modèle", g.nom], ["Pilote", g.pilote], ["Date du pilote", g.date_pilote], ["Affichage", g.resolution + (g.hz ? " · " + g.hz + " Hz" : "")]])).join("<hr style='border:0;border-top:1px solid rgba(255,255,255,.07)'>")),
+    // Cartes « large » : 2 colonnes de grille (4 petites cartes puis 2 rangées de 2 larges à 1400 px).
+    carte("Mémoire", `<div class="tableau"><table><thead><tr><th>Emplacement</th><th>Go</th><th>MHz</th><th>Référence</th></tr></thead><tbody>${(i.ram || []).map(r =>
+      `<tr><td>${esc(r.emplacement)}</td><td class="mono">${esc(r.go)}</td><td class="mono">${esc(r.mhz)}</td><td>${esc(r.fabricant)} ${esc(r.reference)}</td></tr>`).join("")}</tbody></table></div>`, i.ram_totale_go + " Go au total", "large"),
+    carte("Disques", `<div class="tableau"><table><thead><tr><th>Disque</th><th>Type</th><th>Go</th><th>Santé</th>${lhm.length ? "<th>Capteurs</th>" : ""}</tr></thead><tbody>${(i.disques || []).map(d =>
+      `<tr><td>${esc(d.nom)}</td><td class="court">${esc(d.type)} · ${esc(d.bus)}</td><td class="mono">${esc(d.go)}</td><td class="court ${d.sante === "Healthy" ? "bon" : "mauvais"}">${d.sante === "Healthy" ? "bonne" : esc(d.sante)}</td>${lhm.length ? `<td class="mono">${esc(santeDisque(d))}</td>` : ""}</tr>`).join("")}</tbody></table></div>`, lhm.length ? "" : "Température et usure : non fournies par les capteurs pour ces disques.", "large"),
+    carte("Lecteurs", `<div class="volumes">${(i.volumes || []).map(v => `<div class="ligne"><div><b>${esc(v.lecteur)}</b><span class="mono">${go(v.libre_go)} Go libres / ${v.total_go} Go</span></div>
+      <div class="barre" style="margin-top:6px"><span class="${v.pct >= 90 ? "plein" : ""}" style="width:${v.pct}%"></span></div></div>`).join("")}</div>`, "", "large"),
+    carte("Écrans & réseau", kv([...(i.ecrans || []).map((e, n) => ["Écran " + (n + 1), e.nom + (e.annee ? " (" + e.annee + ")" : "")]), ...(i.reseau || []).map(r => ["Réseau", r.nom + " · " + r.vitesse])]), "", "large"),
+  ].join(""));
+  $("#pilotes").innerHTML = `<table><thead><tr><th>Appareil</th><th>Classe</th><th>Fournisseur</th><th>Version</th><th>Date</th><th></th></tr></thead><tbody>${(i.pilotes || []).map(p =>
+    `<tr><td>${esc(p.appareil)}</td><td>${esc(p.classe)}</td><td>${esc(p.fournisseur)}</td><td class="mono">${esc(p.version)}</td><td class="mono ${p.ancien && p.suivi !== "acquitte" ? "moyen" : ""}">${esc(p.date)}</td><td>${actionPilote(p)}</td></tr>`).join("")}</tbody></table>`;
+  const wu = ETAT.maj?.pilotes_wu, acq = (i.pilotes || []).filter(p => p.ancien && p.suivi === "rien").length, autres = (wu || []).filter(w => !(i.pilotes || []).some(p => p.maj?.id === w.id));
+  const cherche = ETAT.taches?.recherche?.en_cours, instal = (ETAT.eleves || []).some(e => e.action === "pilotes" && ["attente_uac", "en_cours"].includes(e.etat));
+  poser($("#pilotes-actions"), `<button data-pil="chercher"${cherche ? " disabled" : ""}>${cherche ? "Recherche en cours…" : "Chercher des pilotes"}</button>`
+    + (acq ? `<button data-pil="acquitter" data-nom="tout">Acquitter les ${acq} sans mise à jour</button>` : "")
+    + `<span class="sous" style="margin:0; align-self:center">${wu ? `${wu.length} pilote(s) proposé(s) par Windows Update (recherche du ${esc(ETAT.maj.date)})` : "Pas encore cherché : lance la recherche pour savoir lesquels ont une mise à jour."}</span>`
+    + (autres.length ? `<div style="flex-basis:100%">${autres.map(w => `<div class="ligne"><span class="point info"></span><div class="texte">${esc(w.titre)}<small>${esc(w.fournisseur)} · ${esc(w.date)} · ${w.mo} Mo</small></div><button class="petit" data-pil="installer" data-nom="${esc(w.id)}"${instal ? " disabled" : ""}>Mettre à jour</button></div>`).join("")}</div>` : ""));
+}
+
+function actionPilote(p) {
+  if (p.suivi === "maj") return `<button class="petit principal" data-pil="installer" data-nom="${esc(p.maj.id)}" title="${esc(p.maj.titre)}">Mettre à jour</button>`;
+  if (!p.ancien) return "";
+  if (p.suivi === "acquitte") return `<span class="badge info">acquitté</span> <button class="petit" data-pil="annuler" data-nom="${esc(p.appareil)}">Annuler</button>`;
+  if (p.suivi === "rien") return `<small class="vide">aucune mise à jour</small> <button class="petit" data-pil="acquitter" data-nom="${esc(p.appareil)}">Acquitter</button>`;
+  return `<small class="vide">à chercher</small>`;
+}
+document.addEventListener("click", async ev => {
+  const b = ev.target.closest("[data-pil]"); if (!b || b.disabled) return;
+  const a = b.dataset.pil, nom = b.dataset.nom, genre = b.dataset.genre || "pilote";
+  b.disabled = true;
+  try {
+    const r = a === "chercher" ? await poster("/api/pc/rechercher") : a === "installer" ? await poster("/api/pc/installer", { type: "pilotes", ids: [nom] }) : await poster("/api/pc/acquitter", { genre, nom, oui: a === "acquitter" });
+    toast(r.message || "Recherche lancée (1 à 3 min).");
+    if (a === "chercher" || a === "installer") suivre(); else await charger();
+  } catch (e) { toast("Erreur : " + e.message); b.disabled = false; }
+});
+
+// ---- capteurs & historique
+const SERIES = [["cpu_pct", "Processeur %", "#29c8ff"], ["gpu_pct", "Carte graph. %", "#8b6cff"], ["ram_pct", "Mémoire %", "#3ee08a"], ["cpu_c", "Processeur °C", "#ff5b1f"], ["gpu_c", "Carte graph. °C", "#ff5266"]];
+async function chargerHistorique() {
+  let h; const demandee = periode;
+  try { h = await api("/api/pc/historique?periode=" + demandee); } catch { return; }
+  if (demandee !== periode) return;       // une autre période a été choisie entre-temps
+  const { points, trous } = h, svg = $("#courbe"), W = Math.max(320, svg.clientWidth || 800), H = 240, g = 28;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  if (points.length < 2) { svg.innerHTML = `<text x="${W / 2}" y="120" text-anchor="middle">Pas encore assez de mesures (une toutes les 30 s).</text>`; $("#legende").innerHTML = ""; HIST = null; $("#bulle-courbe").hidden = true; return; }
+  const t0 = h.debut, t1 = h.fin, x = t => g + (t - t0) / Math.max(1, t1 - t0) * (W - g - 6), y = v => H - 18 - v / 100 * (H - 30);
+  let html = [0, 25, 50, 75, 100].map(v => `<line class="grille-l" x1="${g}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="2" y="${y(v) + 3}">${v}</text>`).join("");
+  const heure = t => new Date(t * 1000).toLocaleString("fr-FR", ["3j", "7j", "30j"].includes(periode) ? (periode === "30j" ? { day: "2-digit", month: "2-digit" } : { weekday: "short", hour: "2-digit" }) : { hour: "2-digit", minute: "2-digit" });
+  [[0, "start"], [.5, "middle"], [1, "end"]].forEach(([f, ancre]) => { const t = t0 + (t1 - t0) * f; html += `<text x="${x(t)}" y="${H - 3}" text-anchor="${ancre}">${heure(t)}</text>`; });
+  for (const z of trous) {       // zones sans mesure : PC éteint (gris, courbes à 0) ou allumé sans mesure (hachures, courbes coupées)
+    const xa = x(z.debut), l = x(z.fin) - xa, nom = TROUS[z.type];
+    html += `<rect class="trou ${z.type}" x="${xa.toFixed(1)}" y="${y(100)}" width="${Math.max(1, l).toFixed(1)}" height="${y(0) - y(100)}"/>` + (l > nom.length * 6.5 + 8 ? `<text x="${(xa + l / 2).toFixed(1)}" y="${y(88)}" text-anchor="middle">${nom}</text>` : "");
+  }
+  for (const [cle, , coul] of SERIES) {
+    if (seriesOff.has(cle)) continue;
+    let trait = [], traits = [], i = 0;
+    const pt = (t, v) => trait.push(`${x(t).toFixed(1)},${y(Math.min(100, v)).toFixed(1)}`), couper = () => { if (trait.length > 1) traits.push(trait); trait = []; };
+    for (const p of [...points, null]) {
+      for (; i < trous.length && (!p || trous[i].fin <= p.t + 1); i++) {
+        if (trous[i].type === "eteint") { pt(trous[i].debut, 0); pt(trous[i].fin, 0); } else couper();
+      }
+      if (!p || p[cle] == null) couper(); else pt(p.t, p[cle]);
+    }
+    html += traits.map(l => `<polyline points="${l.join(" ")}" fill="none" stroke="${coul}" stroke-width="1.8" vector-effect="non-scaling-stroke" style="filter:drop-shadow(0 0 4px ${coul})"/>`).join("");
+  }
+  HIST = { points, trous, x, y, heure, W };
+  svg.innerHTML = html + `<g id="curseur" visibility="hidden"><line class="curseur" y1="6" y2="${H - 18}" vector-effect="non-scaling-stroke"/></g>`;
+  $("#bulle-courbe").hidden = true;
+  $("#legende").innerHTML = SERIES.map(([cle, nom, coul]) => `<button class="${seriesOff.has(cle) ? "off" : ""}" data-s="${cle}"><span class="point" style="color:${coul}"></span>${nom}</button>`).join("");
+  document.querySelectorAll("#legende button").forEach(b => b.onclick = () => { seriesOff.has(b.dataset.s) ? seriesOff.delete(b.dataset.s) : seriesOff.add(b.dataset.s); chargerHistorique(); });
+}
+const TROUS = { eteint: "PC éteint", sans_mesure: "Pas de mesure" };
+// Survol de l'historique : point le plus proche, valeurs de chaque série affichée (% ou °C ; les deux partagent l'échelle 0-100).
+let HIST = null;
+function survolCourbe(ev) {
+  const svg = $("#courbe"), bulle = $("#bulle-courbe"), cur = $("#curseur");
+  if (!HIST || !cur) return;
+  const r = svg.getBoundingClientRect(), { points, trous, x, y, heure, W } = HIST, vx = (ev.clientX - r.left) / r.width * W;
+  let p = points[0]; for (const q of points) if (Math.abs(x(q.t) - vx) < Math.abs(x(p.t) - vx)) p = q;
+  const zone = trous.find(z => vx >= x(z.debut) && vx <= x(z.fin));
+  const px = zone ? vx : x(p.t), visibles = zone ? [] : SERIES.filter(([cle]) => !seriesOff.has(cle) && p[cle] != null);
+  cur.querySelector("line").setAttribute("x1", px); cur.querySelector("line").setAttribute("x2", px);
+  cur.querySelectorAll("circle").forEach(c => c.remove());
+  for (const [cle, , coul] of visibles) cur.insertAdjacentHTML("beforeend", `<circle cx="${px}" cy="${y(Math.min(100, p[cle]))}" r="3.5" fill="${coul}" vector-effect="non-scaling-stroke"/>`);
+  cur.setAttribute("visibility", "visible");
+  bulle.innerHTML = `<b>${esc(zone ? heure(zone.debut) + " → " + heure(zone.fin) : heure(p.t))}</b>` + (visibles.map(([cle, nom, coul]) => `<div><span class="point" style="color:${coul}"></span><span>${esc(cle.endsWith("_c") ? "Temp. " + nom.replace(" °C", "").toLowerCase() : nom.replace(" %", ""))}</span>
+    <span>${go(p[cle])} ${cle.endsWith("_c") ? "°C" : "%"}</span></div>`).join("") || `<div><span class="vide">${zone ? TROUS[zone.type] : "Pas de mesure"}</span></div>`);
+  bulle.hidden = false;
+  const gauche = px / W * r.width, large = bulle.offsetWidth;
+  bulle.style.left = Math.max(0, Math.min(r.width - large, gauche + (gauche > r.width / 2 ? -large - 14 : 14))) + "px";
+}
+function finSurvol(ev) { if (ev.pointerType === "touch") return;  // au doigt : l'infobulle reste jusqu'au prochain toucher ailleurs
+  const cur = $("#curseur"); if (cur) cur.setAttribute("visibility", "hidden"); $("#bulle-courbe").hidden = true; }
+$("#courbe").addEventListener("pointermove", survolCourbe);
+$("#courbe").addEventListener("pointerdown", survolCourbe);
+$("#courbe").addEventListener("pointerleave", finSurvol);
+document.addEventListener("pointerdown", ev => { if (!ev.target.closest("#courbe")) finSurvol({}); });
+document.querySelectorAll("#periode button").forEach(b => b.addEventListener("click", () => {
+  periode = b.dataset.p; document.querySelectorAll("#periode button").forEach(x => x.classList.toggle("actif", x === b)); chargerHistorique(); }));
+const niveauTemp = (v, seuil) => v == null ? "info" : v >= (S()[seuil] ?? 90) ? "mauvais" : v >= (S()[seuil] ?? 90) - 15 ? "moyen" : "bon";
+function carteCoeurs(c) {                    // processeur cœur par cœur (LHM) ; les Ryzen n'ont pas de sonde par cœur : la puissance montre le cœur qui chauffe
+  if (!c.coeurs?.length) return "";
+  const maxW = Math.max(...c.coeurs.map(x => x.watts || 0)) || 1, t = c.temp_par_coeur;
+  return carte("Processeur, cœur par cœur", (c.zones_cpu || []).map(z => `<div class="ligne"><span class="point ${niveauTemp(z.temp_c, "cpu_c")}"></span><div class="texte">${esc(z.nom)}</div><span class="mono">${go(z.temp_c)} °C</span></div>`).join("")
+    + `<div class="etiquette" style="margin:10px 0 4px">${c.coeurs.length} cœurs</div>` + c.coeurs.map(x => `<div class="ligne">
+      <div class="texte">Cœur ${x.n}<small>${x.mhz ? Math.round(x.mhz) + " MHz" : ""}${x.volts ? " · " + x.volts.toFixed(2) + " V" : ""}</small></div>
+      ${t ? `<span class="mono">${go(x.temp_c)} °C</span>` : ""}<div class="barre" style="width:90px"><span style="width:${Math.round(100 * (x.watts || 0) / maxW)}%"></span></div><span class="mono">${x.watts != null ? go(x.watts) + " W" : "–"}</span></div>`).join(""),
+    t ? "Température, fréquence et puissance de chaque cœur." : "Ce processeur n'a pas de sonde de température par cœur (AMD Ryzen : une sonde pour tout le processeur et une par bloc de cœurs, CCD). La puissance de chaque cœur montre lequel travaille et chauffe le plus.");
+}
+function rendreCapteurs() {
+  const d = ETAT.direct, c = d.capteurs, e = (ETAT.eleves || []).find(x => x.action === "capteurs");
+  $("#capteurs-activer").innerHTML = d.capteurs_actifs ? "" : `<div class="verre carte"><h2>Températures et ventilateurs : à activer</h2>
+    <p class="sous">Windows ne donne pas ces mesures tout seul. LibreHardwareMonitor (installé au besoin) les lit avec les droits administrateur : un clic, une fenêtre Windows (UAC) à accepter sur le PC,
+    et il démarrera ensuite tout seul à chaque ouverture de session, avec un petit serveur réservé à ce PC et protégé par mot de passe.</p>
+    ${e && e.action === "capteurs" && e.etat === "echec" ? `<p class="mauvais">Dernier essai : ${esc(e.detail)}</p>` : ""}
+    <button class="principal" id="b-capteurs">${d.capteurs_configures ? "Réactiver les capteurs" : "Activer les capteurs"}</button></div>`;
+  const b = $("#b-capteurs"); if (b) b.onclick = () => installer({ type: "capteurs" }, b);
+  if (!c) { $("#capteurs").innerHTML = ""; return; }
+  const groupes = {};
+  for (const s of c.tous) (groupes[s.materiel] ||= []).push(s);
+  $("#capteurs").innerHTML = carteVentilation(c) + carteCoeurs(c) + (c.ventilateurs.length ? carte("Ventilateurs", c.ventilateurs.map(v => `<div class="ligne"><div class="texte">${esc(v.nom)}</div><span class="mono">${v.tr_min} tr/min</span></div>`).join("")) : "")
+    + Object.entries(groupes).map(([m, l]) => carte(m, l.filter(s => ["Temperature", "Power", "Load", "Fan"].includes(s.type)).slice(0, 24).map(s =>
+      `<div class="ligne"><div class="texte">${esc(s.nom)}<small>${esc(s.type)}</small></div><span class="mono">${esc(s.texte)}</span></div>`).join("") || `<p class="vide">—</p>`)).join("");
+}
+
+// ---- mises à jour
+async function installer(corps, bouton, confirmer) {
+  if (confirmer && bouton.dataset.ok !== "1") {
+    bouton.dataset.ok = "1"; const avant = bouton.textContent; bouton.textContent = confirmer;
+    setTimeout(() => { bouton.dataset.ok = ""; bouton.textContent = avant; }, 5000); return;
+  }
+  bouton.disabled = true;
+  try { const r = await poster("/api/pc/installer", corps); toast(r.message || "Lancé."); suivre(); }
+  catch (e) { toast("Erreur : " + e.message); bouton.disabled = false; }
+}
+// failles regroupées : une ligne par logiciel avec toutes ses CVE (l'action est la même pour toutes)
+function parLogiciel(failles) {
+  const g = new Map();
+  for (const f of failles || []) {
+    if (!g.has(f.logiciel)) g.set(f.logiciel, { ...f, cves: [] });
+    g.get(f.logiciel).cves.push({ cve: f.cve, nom: f.nom, ajoutee: f.ajoutee });
+  }
+  return [...g.values()].sort((a, b) => !!b.action - !!a.action);
+}
+function rendreMaj() {
+  const m = ETAT.maj;
+  if (!m) { $("#maj").innerHTML = carte("Aucune recherche encore faite", `<p class="vide">Clique « Rechercher les mises à jour » en haut : logiciels (winget), Windows Update, pilote NVIDIA, BIOS et failles connues. Compte 2 à 5 minutes.</p>`); return; }
+  const err = Object.entries(m.erreurs || {});
+  const failles = parLogiciel(m.failles);
+  const log = m.logiciels || [], wu = m.windows || [], nv = m.nvidia, bi = m.bios;
+  const hors = log.filter(p => !p.sensible).length, ignores = m.ignores || [];
+  const rates = Object.fromEntries((ETAT.taches?.installation?.etapes || []).map(x => [x.etape, x.ok ? "" : x.detail]));
+  $("#maj").innerHTML = `<div style="display:grid; gap:18px">
+    ${failles.length ? `<div class="verre carte alerte"><h2 class="mauvais">Failles activement exploitées sur ton PC</h2><p class="sous">Catalogue CISA des failles exploitées (2 dernières années). Ta version n'est pas forcément touchée : la mise à jour est la correction.</p>
+      ${failles.map(g => `<div class="ligne"><span class="point ${g.action ? "mauvais" : "moyen"}"></span><div class="texte"><b>${esc(g.logiciel)}</b> ${esc(g.version)}${g.disponible ? ` → <span class="bon">${esc(g.disponible)}</span>` : ""}
+          <small>${g.cves.map(c => `<span title="${esc(c.nom + " (ajoutée le " + c.ajoutee + ")")}">${esc(c.cve)}</span>`).join(", ")}${g.conseil ? " — " + esc(g.conseil) : ""}${g.sensible ? ` — ⚠ ${esc(g.sensible)}` : ""}</small></div>
+        ${g.action === "winget" ? `<button class="petit" data-id="${esc(g.id_winget)}"${g.sensible ? " data-sensible=\"1\"" : ""}>Mettre à jour</button>`
+          : g.action === "office" ? `<button class="petit" data-office="1">Mettre à jour Office</button>`
+          : `<span class="badge info">${g.maj_disponible ? "mise à jour dispo" : "rien à installer"}</span>${g.maj_disponible ? "" : ` <button class="petit" data-pil="acquitter" data-genre="faille" data-nom="${esc(g.logiciel)}">Acquitter</button>`}`}</div>`).join("")}</div>` : ""}
+    ${(m.failles_acquittees || []).length ? carte("Failles acquittées", parLogiciel(m.failles_acquittees).map(g => `<div class="ligne"><span class="point info"></span><div class="texte">${esc(g.logiciel)} ${esc(g.version)}<small>${g.cves.map(c => esc(c.cve)).join(", ")}</small></div><button class="petit" data-pil="annuler" data-genre="faille" data-nom="${esc(g.logiciel)}">Annuler</button></div>`).join(""), "Aucune version plus récente n'existait. Elles reviennent dès que la version change, qu'une nouvelle faille sort ou qu'un correctif paraît.") : ""}
+    <div class="verre carte"><div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:flex-start">
+      <div><h2>Logiciels (${log.length})</h2><p class="sous">Recherche du ${esc(m.date)} via winget. Une fenêtre Windows (UAC) peut s'ouvrir pour certains logiciels : accepte-la sur le PC.</p></div>
+      ${hors ? `<button class="principal" id="b-tout">Tout mettre à jour (${hors})</button>` : ""}</div>
+      ${log.length ? `<div class="tableau"><table><thead><tr><th>Logiciel</th><th>Installé</th><th>Disponible</th><th></th></tr></thead><tbody>${log.map(p =>
+        `<tr><td>${esc(p.nom)}${p.sensible ? `<br><small class="moyen">⚠ à faire seul : ${esc(p.sensible)}</small>` : ""}${rates[p.id] ? `<br><small class="moyen">Échec : ${esc(rates[p.id])}</small>` : ""}</td><td class="mono">${esc(p.version)}</td><td class="mono bon">${esc(p.disponible)}</td>
+        <td><button class="petit" data-id="${esc(p.id)}"${p.sensible ? " data-sensible=\"1\"" : ""}>Mettre à jour</button> <button class="petit" data-ignorer="${esc(p.id)}" title="Déjà à jour ou fausse alerte : ne plus proposer cette version">Ignorer</button></td></tr>`).join("")}</tbody></table></div>` : m.erreurs?.logiciels ? `<p class="moyen">Recherche impossible : ${esc(m.erreurs.logiciels)}</p>` : `<p class="vide bon">Tous les logiciels suivis par winget sont à jour.</p>`}
+      ${ignores.length ? `<p class="sous" style="margin:14px 0 4px">Ignorées (reviennent à la prochaine version)</p>${ignores.map(p => `<div class="ligne"><span class="point info"></span><div class="texte">${esc(p.nom)}<small>${esc(p.version)} → ${esc(p.disponible)}</small></div><button class="petit" data-retablir="${esc(p.id)}">Rétablir</button></div>`).join("")}` : ""}</div>
+    <div class="grille">
+      <div class="verre carte"><h2>Windows Update (${wu.length})</h2>
+        ${wu.length ? wu.map(u => `<div class="ligne"><span class="point ${u.securite ? "mauvais" : "info"}"></span><div class="texte">${esc(u.titre)}<small>${esc(u.categories)}${u.mo && u.mo < 10000 ? " · " + u.mo + " Mo" : ""}${u.redemarrage ? " · redémarrage nécessaire" : ""}</small></div></div>`).join("")
+          + `<button class="principal" id="b-wu" style="margin-top:12px">Installer (fenêtre UAC)</button>` : m.erreurs?.windows ? `<p class="moyen">Recherche impossible : relance-la.</p>` : `<p class="vide bon">Windows est à jour.</p>`}</div>
+      <div class="verre carte"><h2>Pilote NVIDIA</h2>${nv ? kv([["Carte", nv.nom], ["Installé", nv.installe], ["Disponible", nv.disponible ? nv.disponible + (nv.date ? " (" + nv.date + ")" : "") : "inconnu"]])
+        + (!nv.disponible ? `<a class="bouton" href="https://www.nvidia.com/fr-fr/drivers/" target="_blank" rel="noopener noreferrer">Site de NVIDIA ↗</a>` : nv.a_jour ? `<p class="bon">À jour.</p>` : `<p class="sous" style="margin-top:12px">Téléchargé depuis le site de NVIDIA, signature vérifiée, installé sans redémarrage forcé (l'écran peut clignoter).</p><button class="principal" id="b-nv">Installer ${esc(nv.disponible)} (fenêtre UAC)</button>`)
+        : `<p class="vide">${m.erreurs?.nvidia ? "Site de NVIDIA injoignable." : "Pas de carte NVIDIA : le pilote AMD ou Intel passe par Windows Update ou le site du fabricant."}</p>`}</div>
+      <div class="verre carte"><h2>BIOS</h2>${bi ? kv([["Carte mère", (bi.fabricant || "") + " " + (bi.modele || "")], ["Installé", (bi.installe || "") + (bi.date_installe ? " (" + bi.date_installe + ")" : "")], ["Disponible", bi.disponible ? bi.disponible + " (" + bi.date + ")" : "inconnu"]])
+        + `<p class="${bi.a_jour === false ? "moyen" : "bon"}" style="margin-bottom:6px">${bi.a_jour === false ? "Nouvelle version disponible." : bi.a_jour ? "À jour." : ""}</p><p class="sous">${esc(bi.conseil)}</p>${bi.lien ? `<a class="bouton" href="${esc(bi.lien)}" target="_blank" rel="noopener noreferrer">Page du fabricant ↗</a>` : ""}` : `<p class="vide">Inconnu.</p>`}</div>
+      ${!ETAT.ia_locale ? "" : `<div class="verre carte"><h2>IA locale (Docker, n8n, agents)</h2><p class="sous">Ollama, Open WebUI, SearXNG, n8n, agents et bibliothèques Python : la grande mise à jour du panneau s'en charge, avec sauvegarde et retour automatique.</p>
+        <a class="bouton" href="${esc((BASE || "") + "/administration#ressources")}">Ouvrir Ressources</a></div>`}
+    </div>
+    ${err.length ? carte("Sources injoignables", err.map(([k, v]) => `<div class="ligne"><span class="point moyen"></span><div class="texte">${esc(k)}<small>${esc(v)}</small></div></div>`).join("")) : ""}</div>`;
+  const bt = $("#b-tout"); if (bt) bt.onclick = () => installer({ type: "winget", ids: "tout" }, bt, `Confirmer : ${hors} logiciel(s), 3 à la fois`);
+  const inst = ETAT.taches?.installation;
+  if (inst?.en_cours) document.querySelectorAll("[data-id]").forEach(b => { const actif = inst.actifs?.includes(b.dataset.id); if (actif || inst.file?.includes(b.dataset.id)) { b.disabled = true; b.textContent = actif ? "En cours…" : "En attente"; } });
+  document.querySelectorAll("[data-id]").forEach(b => b.onclick = () => installer({ type: "winget", ids: [b.dataset.id] }, b, b.dataset.sensible ? "Sûr ? Re-cliquer" : null));
+  document.querySelectorAll("[data-ignorer],[data-retablir]").forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try { toast((await poster("/api/pc/maj/ignorer", { id: b.dataset.ignorer || b.dataset.retablir, ignorer: !!b.dataset.ignorer })).message); await charger(); }
+    catch (e) { toast("Erreur : " + e.message); b.disabled = false; }
+  });
+  document.querySelectorAll("[data-office]").forEach(b => b.onclick = () => installer({ type: "office" }, b, "Confirmer (Office se met à jour en arrière-plan)"));
+  const bw = $("#b-wu"); if (bw) bw.onclick = () => installer({ type: "windows_update" }, bw, "Confirmer (fenêtre UAC sur le PC)");
+  const bn = $("#b-nv"); if (bn) bn.onclick = () => installer({ type: "nvidia" }, bn, "Confirmer (≈ 700 Mo, fenêtre UAC)");
+}
+
+// ---- sécurité
+function rendreSecurite() {
+  const s = (ETAT.inventaire || {}).securite || {}, m = ETAT.maj || {};
+  const ligne = (ok, titre, detail) => `<div class="ligne"><span class="point ${ok ? "bon" : "mauvais"}"></span><div class="texte">${esc(titre)}<small>${esc(detail)}</small></div></div>`;
+  poser($("#securite"), rendreAnalyse() + `<div class="grille">${carte("Protection Windows",
+      ligne(s.antivirus, "Antivirus Microsoft Defender", s.antivirus ? "activé" : "DÉSACTIVÉ")
+      + ligne(s.temps_reel, "Protection en temps réel", s.temps_reel ? "active" : "COUPÉE")
+      + ligne((s.signatures_jours ?? 99) <= 3, "Signatures antivirus", s.signatures_jours != null ? "mises à jour il y a " + s.signatures_jours + " jour(s)" : "inconnu")
+      + ligne((s.analyse_jours ?? 99) <= 7, "Dernière analyse rapide", s.analyse_jours != null ? "il y a " + s.analyse_jours + " jour(s)" : "inconnue")
+      + ligne(s.uac, "Contrôle de compte (UAC)", s.uac ? "actif" : "désactivé"))}
+    ${carte("Pare-feu", (s.pare_feu || []).map(p => ligne(p.actif, "Profil " + p.profil, p.actif ? "actif" : "DÉSACTIVÉ")).join("") || `<p class="vide">Inconnu.</p>`)}
+    ${carte("Failles exploitées", (m.failles || []).length ? parLogiciel(m.failles).map(g => ligne(false, g.logiciel, g.cves.map(c => c.cve).join(", ") + (g.action ? " — corrigeable depuis l'onglet Mises à jour" : g.conseil ? " — " + g.conseil : ""))).join("") : `<p class="vide ${m.date ? "bon" : ""}">${m.date ? "Aucun logiciel installé dans le catalogue CISA des failles exploitées (2 ans)." : "Lance une recherche des mises à jour."}</p>`)}</div>
+    ${rendreReglesPareFeu()}${rendreHistoriqueCorrections()}`);
+}
+
+// ---- nettoyage & démarrage
+async function chargerNettoyage() {
+  $("#nettoyage").innerHTML = `<div class="verre etat-tache"><span class="tourne"></span>Calcul des tailles…</div>`;
+  let n; try { n = await api("/api/pc/nettoyage"); } catch (e) { $("#nettoyage").innerHTML = carte("Nettoyage", `<p class="mauvais">${esc(e.message)}</p>`); return; }
+  const inv = ETAT.inventaire || {};
+  const gros = [...(inv.logiciels || [])].sort((a, b) => b.mo - a.mo).slice(0, 12);
+  $("#nettoyage").innerHTML = `<div class="grille">${carte("Espace récupérable", n.espaces.map(e => `<div class="ligne"><div class="texte">${esc(e.nom)}<small>${esc(e.chemin)}${e.conseil ? " — " + esc(e.conseil) : ""}</small></div>
+      <span class="mono">${go(e.go)} Go</span>${e.action === "temp" && e.fichiers ? `<button class="petit danger" id="b-temp">Vider</button>` : ""}</div>`).join(""), "Seuls les fichiers temporaires de plus de 7 jours peuvent être vidés d'ici ; le reste se fait à la main.")}
+</div>
+    ${carte("Logiciels les plus lourds (" + (inv.logiciels || []).length + " installés)", gros.map(l => `<div class="ligne"><div class="texte">${esc(l.nom)}<small>${esc(l.editeur)} ${esc(l.version)}</small></div><span class="mono">${go(l.mo / 1024)} Go</span></div>`).join(""),
+      "Ceux que tu n'utilises plus se désinstallent depuis Paramètres → Applications.")}`;
+  const b = $("#b-temp");
+  if (b) b.onclick = async () => {
+    if (b.dataset.ok !== "1") { b.dataset.ok = "1"; b.textContent = "Confirmer"; setTimeout(() => { b.dataset.ok = ""; b.textContent = "Vider"; }, 4000); return; }
+    b.disabled = true;
+    try { const r = await poster("/api/pc/nettoyage/temp"); toast(`${r.fichiers} fichier(s) supprimé(s), ${go(r.go)} Go libérés.`); chargerNettoyage(); } catch (e) { toast("Erreur : " + e.message); b.disabled = false; }
+  };
+}
+
+// ---- supervision : santé du matériel, disques, réseau, programmes, journal Windows, incidents et seuils
+const S = () => Object.fromEntries((ETAT.seuils || []).map(x => [x.nom, x.valeur]));
+const etatLigne = (v, seuil, unite, alerteAvant = .9) => v == null ? `<span class="vide">—</span>`
+  : `<span class="mono ${v >= seuil ? "mauvais" : v >= seuil * alerteAvant ? "moyen" : "bon"}">${go(v)} ${unite}</span>`;
+const heureLocale = t => new Date(t * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+function rendreSanteMateriel() {
+  const d = ETAT.direct, c = d.capteurs || {}, g = d.gpu || {}, s = S();
+  const lignes = [
+    ["Processeur", `${go(d.cpu_pct)} % · ${d.cpu_mhz || "–"} MHz`, etatLigne(d.cpu_c, s.cpu_c, "°C")],
+    ["Carte graphique", `${go(d.gpu_pct)} % · ${g.watts != null ? Math.round(g.watts) + " W · " : ""}VRAM ${go(g.vram_go)}/${go(g.vram_totale_go)} Go${g.ventilo_pct != null ? " · ventilateur " + Math.round(g.ventilo_pct) + " %" : ""}`, etatLigne(d.gpu_c, s.gpu_c, "°C")],
+    ["Carte mère", "", etatLigne(c.carte_mere_c, s.carte_mere_c, "°C")],
+    ["Mémoire", `${go(d.ram_go)} / ${d.ram_totale_go} Go · fichier d'échange ${go(d.swap_pct)} %`, etatLigne(d.ram_pct, s.ram_pct, "%")],
+    ...(c.disques || []).map(x => [x.nom, x.vie_pct != null ? `${Math.round(x.vie_pct)} % de vie restante` + (x.ecrit_go != null ? ` · ${go(x.ecrit_go)} Go écrits` : "") : "", etatLigne(x.temp_c, s.disque_c, "°C")]),
+    ...(c.ventilateurs || []).map(v => [v.nom, "ventilateur", `<span class="mono ${v.tr_min ? "bon" : "mauvais"}">${v.tr_min} tr/min</span>`]),
+  ];
+  poser($("#sante-materiel"), `<h2>Santé du matériel en direct</h2><p class="sous">${d.capteurs_actifs ? "Mesures toutes les 3 s. Vert : normal ; orange : proche du seuil ; rouge : au-delà (seuils réglables dans « Incidents & alertes »)."
+    : "Températures de la carte mère, des disques et ventilateurs : active les capteurs (onglet Capteurs & historique)."}</p>
+    ${lignes.map(([n, det, v]) => `<div class="ligne"><div class="texte">${esc(n)}${det ? `<small>${esc(det)}</small>` : ""}</div>${v}</div>`).join("")}`);
+}
+function rendreDisques() {
+  const i = ETAT.inventaire || {}, act = ETAT.direct.activite_disques || {}, lhm = (ETAT.direct.capteurs || {}).disques || [], s = S();
+  const capteur = d => lhm.find(x => x.nom && d.nom && (x.nom.includes(d.nom) || d.nom.includes(x.nom))) || {};
+  poser($("#disques"), carte("Lecteurs", `<div class="volumes">${(ETAT.lecteurs || []).map(v => `<div class="ligne"><div><b>${esc(v.lecteur)}</b> <span class="vide">${esc(v.fs)}</span>
+      <span class="mono ${v.pct >= s.disque_plein_pct ? "mauvais" : ""}">${go(v.libre_go)} Go libres / ${v.total_go} Go (${v.pct} %)</span></div>
+      <div class="barre" style="margin-top:6px"><span class="${v.pct >= s.disque_plein_pct ? "plein" : ""}" style="width:${v.pct}%"></span></div></div>`).join("")}</div>`, `Alerte au-delà de ${s.disque_plein_pct} % (réglable).`)
+    + carte("Disques physiques", `<div class="tableau"><table><thead><tr><th>Disque</th><th>Type</th><th>Santé</th><th>Temp.</th><th>Vie</th><th>Lecture</th><th>Écriture</th><th>Occupé</th></tr></thead><tbody>${(i.disques || []).map(d => {
+      const a = act["PhysicalDrive" + d.id] || {}, c = capteur(d);
+      return `<tr><td>${esc(d.nom)}<br><small class="vide">${esc(d.go)} Go</small></td><td class="court">${esc(d.type)} · ${esc(d.bus)}</td><td class="court ${d.sante === "Healthy" ? "bon" : "mauvais"}">${d.sante === "Healthy" ? "bonne" : esc(d.sante)}</td>
+        <td>${etatLigne(c.temp_c, s.disque_c, "°C")}</td><td class="mono ${c.vie_pct != null && c.vie_pct < s.ssd_vie_pct ? "mauvais" : ""}">${c.vie_pct != null ? Math.round(c.vie_pct) + " %" : "—"}</td>
+        <td class="mono">${go(a.lu)} Mo/s</td><td class="mono">${go(a.ecrit)} Mo/s</td><td class="mono">${a.occupe_pct != null ? a.occupe_pct + " %" : "—"}</td></tr>`; }).join("")}</tbody></table></div>`,
+      "Santé selon Windows ; température et usure selon les capteurs (si activés) ; activité mesurée toutes les 3 s.")
+    + carte("Erreurs disque (journal Windows, 7 jours)", journalCategorie("disque")));
+}
+function journalCategorie(cat) {
+  const g = (ETAT.journal?.categories || []).find(x => x.categorie === cat);
+  return g ? `<p class="moyen">${g.nombre} événement(s), dernier le ${esc(g.dernier)}.</p><p class="sous">${esc(g.conseil)}</p>` : `<p class="vide bon">Aucune en 7 jours.</p>`;
+}
+function rendreReseau() {
+  const d = ETAT.direct, n = d.internet || {}, r = ETAT.reseau || {}, s = S(), h = n.historique || [];
+  const W = 600, H = 70, max = Math.max(s.latence_ms, ...h.map(p => p.latence_ms || 0));
+  const pts = h.map((p, k) => `${(k / Math.max(1, h.length - 1) * W).toFixed(1)},${p.latence_ms == null ? H : (H - 4 - p.latence_ms / max * (H - 10)).toFixed(1)}`).join(" ");
+  const coupures = h.filter(p => p.pertes).map(p => `<line x1="${(h.indexOf(p) / Math.max(1, h.length - 1) * W).toFixed(1)}" x2="${(h.indexOf(p) / Math.max(1, h.length - 1) * W).toFixed(1)}" y1="0" y2="${H}" stroke="var(--bad)" stroke-width="2"/>`).join("");
+  poser($("#reseau"), `<div class="grille">${carte("Internet", `<div class="kv"><dt>État</dt><dd class="${n.coupe ? "mauvais" : n.derniere ? "bon" : ""}">${n.coupe ? "COUPÉ" : n.derniere ? "connecté" : "mesure en cours…"}</dd>
+      <dt>Latence</dt><dd>${etatLigne(n.derniere?.latence_ms, s.latence_ms, "ms", .6)} <span class="vide">(moyenne 10 min : ${go(n.latence_moy_ms)} ms)</span></dd>
+      <dt>Échecs (10 min)</dt><dd>${etatLigne(n.perte_pct, s.perte_pct, "%", .5)}</dd>
+      <dt>Débit</dt><dd>↓ ${go(d.net_recu)} Mo/s · ↑ ${go(d.net_envoye)} Mo/s</dd></div>
+      ${h.length > 1 ? `<svg class="mini-courbe" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${coupures}<polyline points="${pts}" fill="none" stroke="#29c8ff" stroke-width="1.8" vector-effect="non-scaling-stroke"/></svg>
+        <p class="sous" style="margin:4px 0 0">Latence des 10 dernières minutes (${heureLocale(h[0].t)} → ${heureLocale(h[h.length - 1].t)}) ; traits rouges : échecs.</p>` : ""}`,
+      "Test toutes les 30 s : connexion à Cloudflare, Google et Quad9.")}
+    ${carte("Cartes réseau actives", (r.cartes || []).map(c => `<div class="ligne"><div class="texte">${esc(c.nom)}<small>${esc(c.type)} · ${esc(c.ipv4)}</small></div><span class="mono">${c.vitesse_mbps ? c.vitesse_mbps + " Mb/s" : ""}</span></div>`).join("") || `<p class="vide">Aucune.</p>`)}
+    ${carte("Programmes connectés à Internet", (r.connectes || []).map(p => `<div class="ligne"><div class="texte">${esc(p.nom)}</div><span class="mono">${p.connexions} connexion(s)</span></div>`).join("") || `<p class="vide">Aucun.</p>`,
+      "Connexions établies en ce moment, par programme.")}</div>`);
+}
+function nomObjet(nom) {                    // « Disque n°1 » (journal) -> nom du disque de l'inventaire
+  const m = /^Disque n°(\d+)$/.exec(nom || ""), d = m && (ETAT.inventaire?.disques || []).find(x => String(x.id) === m[1]);
+  return d ? `${nom} : ${d.nom}` : nom;
+}
+function rendreProgrammes() {
+  const d = ETAT.direct, j = ETAT.journal?.categories || [];
+  const crashs = cat => { const g = j.find(x => x.categorie === cat); return g ? g.objets.map(o => `<div class="ligne"><span class="point moyen"></span><div class="texte">${esc(o.nom)}</div><span class="mono">${o.fois} fois</span></div>`).join("") + `<p class="sous" style="margin-top:8px">Dernier le ${esc(g.dernier)}. ${esc(g.conseil)}</p>` : `<p class="vide bon">Aucun en 7 jours.</p>`; };
+  poser($("#programmes"), `<div class="grille">${carte("Processeur : les plus gourmands", (d.top_cpu || []).map(p => `<div class="ligne"><div class="texte">${esc(p.nom)}${p.instances > 1 ? `<small>${p.instances} processus</small>` : ""}</div><span class="mono">${go(p.cpu_pct)} %</span></div>`).join("") || `<p class="vide">Rien de notable.</p>`,
+      `${d.nb_processus || "–"} processus en cours. Part du processeur entier, mesurée toutes les 3 s.`)}
+    ${carte("Mémoire : les plus gourmands", (d.top_ram || []).map(p => `<div class="ligne"><div class="texte">${esc(p.nom)}</div><span class="mono">${go(p.ram_mo / 1024)} Go</span></div>`).join(""), `${go(d.ram_go)} / ${d.ram_totale_go} Go utilisés.`)}
+    ${carte("Services Windows plantés ou bloqués (7 jours)", crashs("service"))}
+    ${carte("Applications plantées (7 jours)", crashs("application"))}</div>`);
+}
+function rendreJournal() {
+  const j = ETAT.journal;
+  if (!j) { poser($("#journal"), carte("Journal Windows", `<div class="etat-tache"><span class="tourne"></span>Lecture du journal en cours (quelques secondes)…</div>`)); return; }
+  poser($("#journal"), carte("Journal Windows — 7 derniers jours", `<p class="sous">Lu le ${esc(j.date)} (relu toutes les 10 min). Seuls les événements qui comptent : écrans bleus, arrêts brutaux, erreurs matérielles, disques, pilote graphique, services et applications plantés.</p>
+      <button class="petit" id="b-journal">Relire maintenant</button>`)
+    + (j.categories.length ? j.categories.map(g => carte(`${g.libelle} : ${g.nombre}`, `<p class="sous">Dernier le ${esc(g.dernier)} — ${esc(g.conseil)}</p>
+      ${g.traite_le ? `<p class="sous"><span class="pastille ${g.nouveaux ? "mauvais" : "bon"}">${g.nouveaux ? g.nouveaux + " nouveau(x) depuis" : "Traité"}</span> marqué traité le ${esc(g.traite_le)}${g.nouveaux ? "" : " : ne compte plus dans le score"}.</p>` : ""}
+      ${solution(g.solution, "journal:" + g.categorie)}
+      ${g.objets.length ? `<div class="etiquette" style="margin:8px 0 4px">Concernés</div>` + g.objets.map(o => `<div class="ligne"><div class="texte">${esc(nomObjet(o.nom))}</div><span class="mono">${o.fois} fois</span></div>`).join("") : ""}
+      <div class="etiquette" style="margin:10px 0 4px">Derniers événements</div>${g.exemples.map(x => `<div class="ligne"><span class="point ${g.materiel ? "mauvais" : "moyen"}"></span><div class="texte">${esc(x.t)}<small>${esc(x.source)} · n° ${esc(x.id)}${x.objet ? " · " + esc(nomObjet(x.objet)) : ""}</small></div></div>`).join("")}`,
+      g.materiel ? "Compte dans le score matériel (tant que ce n'est pas marqué traité)." : "Compte dans le score logiciel (tant que ce n'est pas marqué traité).")).join("") : carte("Rien à signaler", `<p class="vide bon">Aucun événement grave en 7 jours.</p>`)));
+  const b = $("#b-journal"); if (b) b.onclick = async () => { b.disabled = true; try { ETAT.journal = await poster("/api/pc/journal"); $("#journal")._html = ""; rendreJournal(); toast("Journal relu."); } catch (e) { toast("Erreur : " + e.message); b.disabled = false; } };
+}
+function rendreIncidents() {
+  const inc = ETAT.incidents || [], ouverts = inc.filter(i => !i.fin);
+  const duree = m => m == null ? "" : m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " min";
+  poser($("#incidents"), carte(ouverts.length ? `En cours (${ouverts.length})` : "Aucun incident en cours", ouverts.map(i => `<div class="ligne"><span class="point ${i.niveau === "grave" ? "mauvais" : "moyen"}"></span><div class="texte"><b>${esc(i.titre)}</b><small>${esc(i.detail)} — depuis ${esc(i.debut)}</small></div></div>`).join("") || `<p class="vide bon">Tout est dans les seuils.</p>`, "", ouverts.length ? "alerte" : "")
+    + carte(`Historique (30 jours, ${inc.length})`, inc.length ? `<div class="tableau"><table><thead><tr><th>Début</th><th>Fin</th><th>Durée</th><th>Incident</th><th>Pire valeur</th></tr></thead><tbody>${inc.map(i =>
+      `<tr><td class="mono">${esc(i.debut)}</td><td class="mono">${i.fin ? esc(i.fin) : `<span class="en-cours">en cours</span>`}</td><td class="mono">${duree(i.duree_min)}</td>
+      <td><span class="point ${i.niveau === "grave" ? "mauvais" : i.niveau === "info" ? "info" : "moyen"}"></span> ${esc(i.titre)}<br><small class="vide">${esc(i.detail)}</small></td><td class="mono">${i.valeur_max != null ? go(i.valeur_max) : ""}</td></tr>`).join("")}</tbody></table></div>`
+      : `<p class="vide">Aucun incident enregistré.</p>`, "Un incident s'ouvre quand un seuil est dépassé plusieurs mesures de suite, et se referme tout seul quand tout revient à la normale."));
+  const f = $("#form-seuils");
+  if (!f.dataset.pret) {                            // une seule fois (puis après enregistrement) : une saisie en cours n'est jamais écrasée
+    f.innerHTML = (ETAT.seuils || []).map(x => `<label>${esc(x.libelle)}<span><input type="number" name="${esc(x.nom)}" value="${x.valeur}" min="${x.min}" max="${x.max}" step="1" data-defaut="${x.defaut}"> ${esc(x.unite)}</span></label>`).join("");
+    f.dataset.pret = "1";
+  }
+}
+$("#b-seuils").addEventListener("click", async () => {
+  const corps = Object.fromEntries([...$("#form-seuils").elements].map(i => [i.name, Number(i.value)]));
+  try { await poster("/api/pc/seuils", corps); toast("Seuils enregistrés."); $("#form-seuils").dataset.pret = ""; charger(); } catch (e) { toast("Erreur : " + e.message); }
+});
+$("#b-seuils-defaut").addEventListener("click", () => { [...$("#form-seuils").elements].forEach(i => i.value = i.dataset.defaut); toast("Valeurs par défaut remises : clique « Enregistrer les seuils »."); });
+// ---- solutions : étapes + boutons. Bouton = descripteur JSON (aller, installer, rechercher, traiter, corriger, vider_temp, ventilation, demarrage, traces, analyser)
+const DEPLIES = new Set();
+document.addEventListener("toggle", e => { const d = e.target; if (d.matches?.("details[data-cle]")) d.open ? DEPLIES.add(d.dataset.cle) : DEPLIES.delete(d.dataset.cle); }, true);
+const boutonAction = b => `<button class="petit${b.uac ? " uac" : ""}" data-action="${esc(JSON.stringify(b))}" title="${esc(b.detail || (b.uac ? "Une fenêtre Windows (UAC) s'ouvrira sur le PC : rien ne se fait sans ton « Oui »." : ""))}">${esc(b.libelle)}</button>`;
+function solution(s, cle) {
+  if (!s || (!(s.etapes || []).length && !(s.boutons || []).length)) return "";
+  return `<details class="solution" data-cle="${esc(cle)}"${DEPLIES.has(cle) ? " open" : ""}><summary>Comment corriger</summary>${(s.etapes || []).length ? `<ol>${s.etapes.map(x => `<li>${esc(x.replace(/^\d+\.\s*/, ""))}</li>`).join("")}</ol>` : ""}
+    ${(s.boutons || []).length ? `<div class="actions">${s.boutons.map(boutonAction).join("")}</div>` : ""}</details>`;
+}
+const CONFIRMER = b => b.uac || ["vider_temp", "traces"].includes(b.type);
+document.addEventListener("click", async e => {
+  const x = e.target.closest("[data-action]"); if (!x || x.disabled) return;
+  const b = JSON.parse(x.dataset.action);
+  if (b.type === "aller") { aller(b.onglet); return; }
+  if (CONFIRMER(b) && x.dataset.ok !== "1") {
+    x.dataset.ok = "1"; const avant = x.textContent; x.textContent = b.uac ? "Confirmer (fenêtre Windows)" : "Confirmer";
+    setTimeout(() => { x.dataset.ok = ""; x.textContent = avant; }, 5000); return;
+  }
+  x.disabled = true;
+  const appel = { installer: () => poster("/api/pc/installer", b.corps), rechercher: () => poster("/api/pc/rechercher"), traiter: () => poster("/api/pc/traiter", { categorie: b.cle }),
+    corriger: () => poster("/api/pc/securite/corriger", { ids: b.ids }), vider_temp: () => poster("/api/pc/nettoyage/temp"), ventilation: () => poster("/api/pc/ventilation", { mode: b.mode }),
+    demarrage: () => poster("/api/pc/demarrage", { id: b.id, actif: b.actif }), traces: () => poster("/api/pc/demarrage/traces"), analyser: () => poster("/api/pc/securite/analyser") }[b.type];
+  try { const r = await appel(); toast(r.message || "Fait."); suivre(); }
+  catch (err) { toast("Erreur : " + err.message); x.disabled = false; }
+});
+function rendreAnalyse() {
+  const a = ETAT.securite || {}, c = a.constats;
+  if (!c) return carte("Analyse de sécurité", `<div class="etat-tache"><span class="tourne"></span>Analyse en cours (quelques secondes)…</div>`);
+  const ids = new Set();
+  const corps = c.length ? c.map(k => `<div class="constat"><div class="ligne"><span class="point ${k.gravite === "grave" ? "mauvais" : k.gravite === "moyen" ? "moyen" : "info"}"></span>
+      <div class="texte"><b>${esc(k.titre)}</b><small style="white-space:pre-line; display:block; max-height:220px; overflow:auto">${esc(k.detail)}</small></div>${k.points ? `<span class="points">−${k.points}</span>` : ""}</div>
+      ${k.corrections.map(r => (ids.add(r.id), `<label class="choix"><input type="checkbox" class="choix-correction" value="${esc(r.id)}"> ${esc(r.libelle)}</label>`)).join("")}
+      ${solution({ etapes: k.etapes, boutons: [] }, "secu:" + k.id)}</div>`).join("") : `<p class="vide bon">Rien d'anormal trouvé.</p>`;
+  return carte(`Analyse de sécurité${c.length ? " : " + c.length + " point(s)" : ""}`, `<p class="sous">Lue le ${esc(a.date || "")}. Coche ce que tu veux corriger puis applique : une seule fenêtre Windows (UAC), rien sans ton « Oui ». Tout est noté dans l'historique ; les règles du pare-feu désactivées se réactivent d'un clic.</p>
+    <div class="actions" style="margin-bottom:8px"><button class="principal" id="b-corriger" disabled>Appliquer la sélection</button>${boutonAction({ libelle: "Relancer l'analyse", type: "analyser" })}</div>${corps}`, "", c.some(k => k.gravite === "grave") ? "alerte" : "");
+}
+document.addEventListener("change", e => {
+  if (e.target.matches(".choix-correction")) { const n = document.querySelectorAll(".choix-correction:checked").length; $("#b-corriger").disabled = !n; $("#b-corriger").textContent = n ? `Appliquer la sélection (${n})` : "Appliquer la sélection"; }
+  if (e.target.matches(".exclure-ventilo")) {
+    const cases = [...document.querySelectorAll(".exclure-ventilo")];
+    const exclus = cases.filter(x => !x.checked && !x.dataset.pompe).map(x => x.value), inclus = cases.filter(x => x.checked && x.dataset.pompe).map(x => x.value);
+    poster("/api/pc/ventilation", { mode: ETAT.ventilation.mode, exclus, inclus }).then(r => { ETAT.ventilation = { ...ETAT.ventilation, ...r.ventilation }; toast(r.message); }).catch(err => toast("Erreur : " + err.message));
+  }
+});
+document.addEventListener("click", async e => {
+  const b = e.target.closest("#b-corriger"); if (!b || b.disabled) return;
+  const ids = [...document.querySelectorAll(".choix-correction:checked")].map(x => x.value);
+  if (b.dataset.ok !== "1") { b.dataset.ok = "1"; b.textContent = `Confirmer ${ids.length} correction(s) (fenêtre Windows)`; setTimeout(() => { b.dataset.ok = ""; b.textContent = `Appliquer la sélection (${ids.length})`; }, 5000); return; }
+  b.disabled = true;
+  try { const r = await poster("/api/pc/securite/corriger", { ids }); toast(r.message); suivre(); } catch (err) { toast("Erreur : " + err.message); b.disabled = false; }
+});
+function rendreReglesPareFeu() {
+  const r = (ETAT.securite || {}).regles || [];
+  return carte(`Programmes autorisés à recevoir des connexions (${r.length})`, r.map(g => `<div class="ligne"><div class="texte">${esc(g.nom || "?")}<small>${esc(g.programme || "")}</small></div>
+      ${g.profils.map(p => `<span class="pastille${/Public|Any/.test(p) ? " mauvais" : ""}">${esc({ Public: "Public", Private: "Privé", Domain: "Domaine", Any: "Tous" }[p] || p)}</span>`).join("")}
+      ${boutonAction({ libelle: "Désactiver", type: "corriger", ids: ["regles_programme:" + (g.programme || g.nom || "").toLowerCase()], uac: true })}</div>`).join("") || `<p class="vide">Aucune.</p>`,
+    "Règles « autoriser en entrée » ajoutées par tes programmes (souvent en cliquant « Autoriser » à leur premier lancement). « Public » = ouvert même sur un Wi-Fi public ; ton Wi-Fi est en Public. Un jeu en ligne n'en a généralement pas besoin.");
+}
+function rendreHistoriqueCorrections() {
+  const h = (ETAT.securite || {}).historique || [];
+  if (!h.length) return "";
+  return carte("Corrections faites", [...h].reverse().map(x => `<div class="ligne"><span class="point ${x.ok ? "bon" : "mauvais"}"></span><div class="texte">${esc(x.libelle)}<small>${esc(x.date)}${x.detail ? " — " + esc(String(x.detail).slice(0, 300)) : ""}</small></div>
+      ${x.ok && x.code === "regles_desactiver" ? boutonAction({ libelle: "Annuler", type: "corriger", ids: ["annuler#" + x.i], uac: true }) : ""}</div>`).join(""));
+}
+function rendreDemarrage() {
+  const d = ETAT.demarrage; if (!d) return;
+  const portee = e => e.portee === "machine" ? "pour tous les comptes (fenêtre UAC)" : "ton compte";
+  poser($("#demarrage"), carte(`Programmes lancés au démarrage (${d.entrees.filter(e => e.actif).length} actifs sur ${d.entrees.length})`, d.entrees.map(e => `<div class="ligne">
+      <span class="point ${e.douteux ? "mauvais" : e.actif ? "bon" : "info"}"></span><div class="texte">${esc(e.nom)}${e.douteux ? `<span class="pastille mauvais">emplacement douteux</span>` : ""}${e.existe ? "" : `<span class="pastille">programme introuvable</span>`}
+      <small>${esc(e.commande)} — ${portee(e)}</small></div><span class="pastille${e.actif ? " bon" : ""}">${e.actif ? "Activé" : "Désactivé"}</span>
+      ${boutonAction({ libelle: e.actif ? "Désactiver" : "Activer", type: "demarrage", id: e.id, actif: !e.actif, uac: e.portee === "machine" })}</div>`).join(""),
+    "Désactiver ne supprime rien (comme le Gestionnaire des tâches) : le programme ne se lance plus tout seul, tu peux toujours l'ouvrir. Les entrées en vert démarrent avec Windows.")
+    + (d.traces.length ? carte(`Traces d'anciens programmes (${d.traces.length})`, `<p class="sous">Marques de démarrage laissées par des programmes qui ne sont plus là : ${esc(d.traces.map(t => t.nom).join(", "))}. Sans effet, juste du ménage.</p>
+      <div class="actions">${boutonAction({ libelle: "Effacer les traces", type: "traces" })}</div>`) : ""));
+}
+const ICONES_VENTILO = { standard: "M3 8h14a3 3 0 1 0-3-3M3 13h18a3 3 0 1 1-3 3", silencieux: "M4 11h12a3 3 0 1 0-3-3", turbo: "M2 6h14a3 3 0 1 0-3-3M2 11h20M2 16h14a3 3 0 1 1-3 3", max: "M4 4h16M6 9h12M8 14h8M10 19h4" };
+function carteVentilation(c) {
+  const v = ETAT.ventilation; if (!v || !c.controles?.length) return "";
+  const exclus = new Set(v.exclus || []), inclus = new Set(v.inclus || []);
+  const coche = x => !exclus.has(x.id) && (!x.pompe || inclus.has(x.id));
+  return carte("Mode ventilateur", `<div class="modes-ventilo">${Object.entries(v.modes).map(([k, m]) => `<button class="${k === v.mode ? "actif" : ""}" data-action="${esc(JSON.stringify({ type: "ventilation", mode: k, libelle: m.libelle }))}" title="${esc(m.detail)}">
+      <svg viewBox="0 0 24 22"><path d="${ICONES_VENTILO[k]}"/></svg>${esc(m.libelle)}</button>`).join("")}</div>
+    <p class="sous">${esc(v.modes[v.mode].detail)}</p>
+    ${c.controles.map(x => `<label class="ligne" style="cursor:pointer"><input type="checkbox" class="exclure-ventilo" value="${esc(x.id)}" data-pompe="${x.pompe ? 1 : ""}"${coche(x) ? " checked" : ""}>
+      <div class="texte">${esc(x.nom)}${x.pompe ? `<span class="pastille">pompe probable : laissée au BIOS</span>` : ""}<small>${esc(x.materiel)}</small></div><span class="mono">${x.rpm != null ? Math.round(x.rpm) + " tr/min" : ""} · ${go(x.pct)} %</span></label>`).join("")}`,
+    "Coché = piloté par le mode choisi. Une pompe de watercooling se décoche (le BIOS la garde). Sécurités : 100 % dès qu'une température atteint son seuil d'alerte, jamais moins de 30 %, et tout revient au BIOS quand la Console PC s'arrête.", "large");
+}
+function rendrePage() {
+  ({ materiel: rendreSanteMateriel, disques: rendreDisques, reseau: rendreReseau, programmes: rendreProgrammes, journal: rendreJournal, incidents: rendreIncidents }[page] || (() => {}))();
+}
+// Application à part : bouton « Arrêter », lien vers le panneau au lieu de la navigation du site.
+function modeApplication() {
+  if (!ETAT.application || !$("#b-arreter").hidden) return;
+  $("#b-arreter").hidden = false;
+  $("#nav-site").innerHTML = ETAT.ia_locale ? `<a href="http://127.0.0.1:8090/" target="_blank" rel="noopener noreferrer">Panneau de l'IA locale ↗</a>` : "";
+  $("#nav-site").hidden = !ETAT.ia_locale;
+  $("#lien-accueil").href = "/pc";
+}
+$("#b-arreter").addEventListener("click", async () => {
+  const b = $("#b-arreter");
+  if (b.dataset.ok !== "1") { b.dataset.ok = "1"; b.textContent = "Confirmer l'arrêt"; setTimeout(() => { b.dataset.ok = ""; b.textContent = "Arrêter la Console PC"; }, 4000); return; }
+  try { const r = await poster("/api/pc/arreter"); document.body.innerHTML = `<div class="app"><div class="verre carte" style="margin:80px auto; max-width:520px; text-align:center"><h2>Console PC arrêtée</h2><p class="sous">${esc(r.message)}</p></div></div>`; setTimeout(() => window.close(), 2500); }
+  catch (e) { toast("Erreur : " + e.message); }
+});
+
+// Application à part : les liens externes s'ouvrent dans le navigateur par défaut, pas dans Edge.
+for (const clic of ["click", "auxclick"]) document.addEventListener(clic, ev => {      // auxclick = clic molette
+  const a = ev.target.closest('a[target="_blank"]'); if (!a || ev.button > 1 || !ETAT?.application) return;
+  ev.preventDefault();
+  poster("/api/pc/ouvrir", { url: a.href }).catch(err => toast("Erreur : " + err.message));
+});
+
+// ---- tâches de fond et rafraîchissement
+// Mini-console de la réparation longue : rafraîchie seule toutes les 5 s tant qu'elle tourne.
+let minuteurRep = null, repEnCours = false;
+async function suivreReparation() {
+  if (repEnCours) return;
+  repEnCours = true; clearTimeout(minuteurRep);
+  let r = null;
+  try { r = await api("/api/pc/maintenance"); } catch { repEnCours = false; return; }
+  repEnCours = false;
+  const boite = $("#mini-console"), cle = r && r.date + r.etat;
+  boite.hidden = !r || (!r.actif && (localStorage.getItem("repFermee") === cle || Date.now() - new Date(r.date.replace(" ", "T")) > 2 * 86400e3));
+  if (boite.hidden) return;
+  const min = Math.max(0, Math.round((Date.now() - new Date(r.debut.replace(" ", "T"))) / 60000)), duree = min >= 60 ? `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}` : `${min} min`;
+  const disque = r.occupe == null ? "" : `Disque ${esc(r.lettre)}: occupé à ${Math.round(r.occupe)} % · ${r.mo_s} Mo/s`;
+  const infos = r.actif ? [`En cours depuis ${duree}`, r.pct != null ? `${r.pct} %` : "", disque, r.erreurs != null ? `${r.erreurs} erreur(s) de lecture depuis le début` : ""] : [`Terminé le ${esc(r.date)}`];
+  const sortie = r.lignes.length ? r.lignes : [r.actif ? "Windows n'affiche pas le détail de cette étape." : r.detail];
+  boite.innerHTML = `<div class="verre carte mini-console"><div class="tete"><span class="${r.actif ? "tourne" : "point " + (r.etat === "ok" && !r.bloque ? "bon" : r.etat === "ok" ? "moyen" : "mauvais")}"></span><b>${r.actif ? "Réparation en cours" : "Réparation terminée"} : ${esc(r.actif ? r.detail : r.lecteur || r.detail)}</b></div>
+    <p class="sous">${infos.filter(Boolean).join(" · ")}</p>${r.pct != null && r.actif ? `<progress max="100" value="${r.pct}"></progress>` : ""}
+    <pre>${sortie.map(esc).join("\n")}</pre><p class="${r.bloque ? "conseil-alerte" : ""}">${esc(r.conseil)}</p>
+    <div class="actions">${r.actif && r.arretable ? `<button data-rep="arreter">Arrêter</button>` : ""}<button data-rep="traiter" class="${r.acquittable ? "principal" : ""}"${r.acquittable ? "" : " disabled"}>Marquer comme traité</button>${r.actif ? "" : `<button data-rep="fermer" data-cle="${esc(cle)}">Fermer</button>`}</div></div>`;
+  if (r.actif) minuteurRep = setTimeout(suivreReparation, 5000);
+}
+document.addEventListener("click", async ev => {
+  const b = ev.target.closest("[data-rep]"); if (!b || b.disabled) return;
+  if (b.dataset.rep === "fermer") { localStorage.setItem("repFermee", b.dataset.cle); $("#mini-console").hidden = true; return; }
+  b.disabled = true;
+  try { toast((await poster(...(b.dataset.rep === "arreter" ? ["/api/pc/maintenance/arreter"] : ["/api/pc/traiter", { categorie: "disque" }]))).message); suivre(); }
+  catch (err) { toast("Erreur : " + err.message); b.disabled = false; }
+});
+function rendreTaches() {
+  const t = ETAT.taches || {}, eleves = ETAT.eleves || [], enAttente = e => ["attente_uac", "en_cours"].includes(e.etat), morceaux = [];
+  for (const [nom, x] of Object.entries(t)) {
+    if (x.en_cours) morceaux.push(`<div class="verre etat-tache"><span class="tourne"></span><b>${nom === "recherche" ? "Recherche des mises à jour" : "Installation"}</b> — ${esc(x.phase || "…")}${x.file?.length ? ` · ${x.file.length} en attente` : ""}${x.etapes?.length ? ` · ${x.etapes.length} terminée(s)` : ""}</div>`);
+    else if (x.fin && nom !== "recherche" && x.etapes.length) morceaux.push(`<div class="verre etat-tache"><span class="point ${x.etapes.every(s => s.ok) ? "bon" : "moyen"}"></span>Installation terminée (${esc(x.fin)}) : ${x.etapes.filter(s => s.ok).length}/${x.etapes.length} réussie(s)${x.etapes.some(s => !s.ok) ? " — échecs : " + esc(x.etapes.filter(s => !s.ok).map(s => s.etape).join(", ")) : ""}</div>`);
+  }
+  for (const e of eleves) {
+  if (enAttente(e)) morceaux.push(`<div class="verre etat-tache"><span class="tourne"></span><b>Droits administrateur</b> — ${esc(e.detail)}</div>`);
+  else if (Date.now() - new Date(e.date.replace(" ", "T")).getTime() < 3600e3) morceaux.push(`<div class="verre etat-tache"><span class="point ${e.etat === "ok" ? "bon" : "mauvais"}"></span>${esc(e.detail)}</div>`);
+  }
+  suivreReparation();
+  $("#taches").innerHTML = morceaux.length ? `<div style="display:grid; gap:10px; margin:6px 0 16px">${morceaux.join("")}</div>` : "";
+  const occupe = Object.values(t).some(x => x.en_cours);
+  $("#b-rechercher").disabled = !!t.recherche?.en_cours;
+  return occupe || eleves.some(enAttente);
+}
+let suiviRapide = null, versionPage = null;
+async function charger() {
+  try { ETAT = await api("/api/pc/etat"); } catch (e) { if (e.message !== "Connexion nécessaire") toast("Erreur : " + e.message); return; }
+  if (versionPage && ETAT.page !== versionPage) return location.reload();      // la page a été mise à jour : la fenêtre ouverte ne garde pas l'ancienne
+  versionPage = ETAT.page;
+  $("#pc-gere").hidden = !ETAT.inventaire?.machine?.gere;
+  rendreApercu(); rendreDirect(ETAT.direct); rendreMateriel(); rendreCapteurs(); rendreMaj(); rendreSecurite(); rendreDemarrage(); rendrePage(); modeApplication();
+  const occupe = rendreTaches();
+  if (occupe && !suiviRapide) suiviRapide = setInterval(charger, 3000);
+  if (!occupe && suiviRapide) { clearInterval(suiviRapide); suiviRapide = null; toast("Terminé."); }
+}
+const suivre = () => setTimeout(charger, 600);
+$("#b-rechercher").addEventListener("click", async () => {
+  try { await poster("/api/pc/rechercher"); toast("Recherche lancée (2 à 5 minutes)."); suivre(); } catch (e) { toast("Erreur : " + e.message); } });
+setInterval(async () => {
+  if (document.hidden || !ETAT || !["apercu", "capteurs", "materiel", "disques", "reseau", "programmes"].includes(page)) return;
+  try { const d = await api("/api/pc/direct"); ETAT.direct = d; rendreDirect(d); if (page === "capteurs") rendreCapteurs(); rendrePage(); } catch {}
+}, 3000);
+setInterval(() => { if (!document.hidden) charger(); }, 30000);
+setInterval(() => { if (!document.hidden && page === "capteurs") chargerHistorique(); }, 30000);
+const depart = location.hash.slice(1);
+charger().then(() => { if (depart && document.querySelector(`#onglets [data-page="${depart}"]`)) document.querySelector(`#onglets [data-page="${depart}"]`).click(); });
+</script>
+</body>
+</html>

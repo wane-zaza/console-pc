@@ -1,0 +1,87 @@
+﻿# Installe (ou met a jour) la Console PC pour CE compte Windows, sans droits administrateur.
+# Tout va dans %LOCALAPPDATA%\Programs\ConsolePC : le programme, son propre Python et tes donnees. Rien d'autre n'est modifie sur le PC,
+# a part un raccourci sur le Bureau, un autre au demarrage de Windows, et la ligne « Console PC » dans Applications installees.
+param([string]$Dest = (Join-Path $env:LOCALAPPDATA "Programs\ConsolePC"), [switch]$SansRaccourcis, [switch]$SansLancer)
+$ErrorActionPreference = "Stop"
+$ProgressPreference = "SilentlyContinue"
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+$source = Split-Path -Parent $PSScriptRoot
+$port = 8095
+$uvVersion = "0.13.13"
+$uvSha = "b656d0fee47bfac6d2656743c74131b248aaadcfa7359fa0b0c05b07d8ed576a"
+
+function Etape($t) { Write-Host "  - $t" -ForegroundColor Cyan }
+function Executer($exe, [string[]]$arguments, $quoi) {
+    & $exe @arguments
+    if ($LASTEXITCODE -ne 0) { throw "$quoi a echoue (code $LASTEXITCODE)" }
+}
+
+try {
+    if (-not [Environment]::Is64BitOperatingSystem -or [Environment]::OSVersion.Version.Build -lt 17763) { throw "il faut Windows 10 (1809) ou plus recent, en 64 bits" }
+    if (-not (Test-Path (Join-Path $source "app\console_pc_app.py"))) { throw "fichiers manquants : extrais tout le zip dans un dossier, puis relance Installer.cmd" }
+    $deja = Test-Path (Join-Path $Dest "app\console_pc_app.py")
+    if ((Test-Path $Dest) -and -not $deja -and (Get-ChildItem $Dest -Force | Select-Object -First 1)) { throw "le dossier $Dest existe deja et contient autre chose" }
+
+    # Une Console PC deja ouverte : on l'arrete si c'est celle qu'on met a jour, sinon on ne touche a rien
+    $actives = @(Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" | Where-Object { $_.CommandLine -like "*console_pc_app.py*" })
+    $notres = @($actives | Where-Object { $_.CommandLine -like "*$Dest\app\*" })
+    if ($actives.Count -gt $notres.Count -and -not $SansLancer) { throw "une autre Console PC tourne deja sur ce PC : arrete-la d'abord" }
+    if ($notres.Count) {
+        Etape "Arret de la Console PC en cours"
+        try { Invoke-RestMethod -Method Post "http://127.0.0.1:$port/api/pc/arreter" -Headers @{ "X-Console" = "1" } -TimeoutSec 10 | Out-Null } catch {}
+        for ($i = 0; $i -lt 20 -and (Get-Process -Id $notres.ProcessId -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
+        if (Get-Process -Id $notres.ProcessId -ErrorAction SilentlyContinue) { throw "la Console PC ne s'arrete pas : clic droit sur son icone pres de l'horloge, Arreter, puis recommence" }
+    }
+
+    Etape "Copie dans $Dest"
+    New-Item -ItemType Directory -Force $Dest | Out-Null
+    foreach ($d in "app", "install") {
+        if ((Join-Path $source $d) -ne (Join-Path $Dest $d)) {
+            if (Test-Path (Join-Path $Dest $d)) { Remove-Item (Join-Path $Dest $d) -Recurse -Force }
+            Copy-Item (Join-Path $source $d) $Dest -Recurse -Force
+        }
+    }
+    foreach ($f in "requirements.txt", "Desinstaller.cmd") { if ((Join-Path $source $f) -ne (Join-Path $Dest $f)) { Copy-Item (Join-Path $source $f) $Dest -Force } }
+    foreach ($d in "donnees", "journaux") { New-Item -ItemType Directory -Force (Join-Path $Dest $d) | Out-Null }
+    Get-ChildItem (Join-Path $Dest "app"), (Join-Path $Dest "install"), (Join-Path $Dest "Desinstaller.cmd") -Recurse -File | Unblock-File
+
+    $uv = Join-Path $Dest "outils\uv.exe"
+    if (-not (Test-Path $uv) -or (& $uv --version) -notmatch [regex]::Escape($uvVersion)) {
+        Etape "Telechargement de l'installateur de Python (uv, 25 Mo)"
+        $tmp = Join-Path $env:TEMP "console-pc-$([guid]::NewGuid().ToString('N'))"; New-Item -ItemType Directory $tmp | Out-Null
+        try {
+            Invoke-WebRequest "https://github.com/astral-sh/uv/releases/download/$uvVersion/uv-x86_64-pc-windows-msvc.zip" -OutFile "$tmp\uv.zip" -UseBasicParsing
+            if ((Get-FileHash "$tmp\uv.zip" -Algorithm SHA256).Hash -ne $uvSha) { throw "le fichier telecharge n'est pas celui attendu : rien n'a ete execute" }
+            Expand-Archive "$tmp\uv.zip" "$tmp\uv"
+            New-Item -ItemType Directory -Force (Split-Path $uv) | Out-Null
+            Copy-Item (Get-ChildItem "$tmp\uv" -Recurse -Filter uv.exe | Select-Object -First 1).FullName $uv -Force
+        } finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    Etape "Installation de Python et des bibliotheques (1 a 2 minutes)"
+    $env:UV_PYTHON_INSTALL_DIR = Join-Path $Dest "python"
+    $env:UV_PYTHON_PREFERENCE = "only-managed"           # son propre Python : celui du PC n'est ni utilise ni modifie
+    $env:UV_PYTHON_INSTALL_BIN = "0"; $env:UV_PYTHON_INSTALL_REGISTRY = "0"; $env:UV_NO_CONFIG = "1"; $env:UV_LINK_MODE = "copy"
+    $env:UV_SYSTEM_CERTS = "true"                         # reseaux d'entreprise : certificats de Windows
+    $venv = Join-Path $Dest ".venv"
+    if (-not (Test-Path (Join-Path $venv "Scripts\pythonw.exe"))) { Executer $uv @("venv", "--quiet", "--clear", "--python", "cpython-3.12-windows-x86_64-none", $venv) "l'installation de Python" }
+    Executer $uv @("pip", "install", "--quiet", "--python", (Join-Path $venv "Scripts\python.exe"), "--require-hashes", "--only-binary", ":all:", "-r", (Join-Path $Dest "requirements.txt")) "l'installation des bibliotheques"
+    Executer (Join-Path $venv "Scripts\python.exe") @("-c", "import sys; sys.path.insert(0, sys.argv[1]); import console_pc_app", (Join-Path $Dest "app")) "la verification"
+
+    if (-not $SansRaccourcis) {
+        Etape "Raccourcis"
+        & (Join-Path $Dest "install\console_pc_raccourcis.ps1") | Out-Null
+        $cle = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ConsolePC"
+        New-Item $cle -Force | Out-Null
+        foreach ($p in @{ DisplayName = "Console PC"; Publisher = "Console PC"; InstallLocation = $Dest; DisplayIcon = (Join-Path $Dest "app\console_pc.ico"); UninstallString = "`"$(Join-Path $Dest 'Desinstaller.cmd')`"" }.GetEnumerator()) { Set-ItemProperty $cle -Name $p.Key -Value $p.Value }
+        foreach ($n in "NoModify", "NoRepair") { Set-ItemProperty $cle -Name $n -Value 1 -Type DWord }
+    }
+    if (-not $SansLancer) {
+        Start-Process (Join-Path $venv "Scripts\pythonw.exe") -ArgumentList "`"$(Join-Path $Dest 'app\console_pc_app.py')`" --ouvrir" -WorkingDirectory $Dest
+    }
+    Write-Host "`n  Console PC $(if ($deja) { 'mise a jour' } else { 'installee' }). Elle s'ouvre maintenant ; ensuite : icone « Console PC » du Bureau.`n" -ForegroundColor Green
+}
+catch {
+    Write-Host "`n  Installation impossible : $($_.Exception.Message)`n" -ForegroundColor Red
+    exit 1
+}

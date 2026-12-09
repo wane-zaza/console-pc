@@ -1,0 +1,6 @@
+donnees/
+journaux/
+.venv/
+python/
+outils/
+__pycache__/
