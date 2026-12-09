@@ -67,6 +67,17 @@ Chaque problème est expliqué, avec une case à cocher pour le corriger.
 ### Nettoyage et démarrage
 ![Onglet Nettoyage](captures/nettoyage.png)
 
+### Journaux Windows
+Les messages de Windows traduits en français simple, du plus grave au plus banal.
+
+![Onglet Journal Windows](captures/journal.png)
+
+### Six thèmes
+Aurore, Matrix, Terminal, Cyberpunk, Red Team et Jour : bouton **Thème**, en haut.
+
+![Thème Matrix](captures/theme-matrix.png)
+![Thème Cyberpunk](captures/theme-cyberpunk.png)
+
 ## Ce que ça ne fait pas sans toi
 
 - **Aucune mise à jour ni correction sans un clic.** Ce qui touche à Windows demande en plus ton accord dans la fenêtre habituelle.

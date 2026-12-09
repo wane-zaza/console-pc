@@ -63,6 +63,9 @@ def avis(disques: list[dict], journal: dict | None, smart: dict | None = None) -
             mesures = None
         motifs = _smart(mesures, d.get("type") == "SSD") if mesures else []
         tout = ([("critique" if erreurs[i] >= 20 and not traite else "surveiller", f"{erreurs[i]} erreur(s) signalée(s) par Windows en 7 jours{', marquées comme traitées' if traite else ''}")] if i in erreurs else []) + motifs
+        if le := (g or {}).get("pannes", {}).get(f"Disque n°{i}"):
+            vu = le <= (g.get("traite_le") or "")
+            tout.insert(0, ("surveiller" if vu else "critique", f"a annoncé sa panne à Windows le {le}"))
         if d.get("sante") not in (None, "", "Healthy", "Unknown"):
             tout.insert(0, ("critique", f"Windows le signale « {d['sante']} »"))
         lu = bool(mesures and (mesures.get("attributs") or mesures.get("predit") is not None or mesures.get("usure") is not None))

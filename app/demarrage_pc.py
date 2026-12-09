@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import struct
 import time
 import winreg
@@ -52,6 +53,12 @@ def _exe(commande: str) -> str:
     return m.group(1) if m else c
 
 
+def _existe(exe: str) -> bool:
+    if re.match(r"[a-z]:\\", exe, re.I):
+        return Path(exe).exists() or "\\windowsapps\\" in exe.lower()
+    return ":" in exe or shutil.which(exe) is not None                    # shell:AppsFolder… ; sinon un programme du chemin de Windows (rundll32)
+
+
 def liste() -> dict:
     entrees, traces = [], []
     for portee, ruche, cle, sous in SOURCES:
@@ -60,7 +67,7 @@ def liste() -> dict:
         for nom, cmd in run.items():
             exe = _exe(cmd)
             entrees.append({"id": f"{portee}|{sous}|{nom}", "nom": nom, "commande": str(cmd)[:300], "portee": portee, "actif": _actif(approuve, nom),
-                            "existe": (Path(exe).exists() or "\\windowsapps\\" in exe.lower()) if re.match(r"[a-z]:\\", exe, re.I) else True, "douteux": bool(DOUTEUX.search(exe))})
+                            "existe": (la := _existe(exe)), "supprimable": portee == "compte" and not la, "douteux": bool(DOUTEUX.search(exe))})
         if portee == "compte":
             traces += [{"id": f"{portee}|{sous}|{n}", "nom": n} for n in approuve if n not in run]
     for portee, ruche, dossier in DOSSIERS:
@@ -102,6 +109,22 @@ def basculer_compte(id_: str, actif: bool) -> None:
         raise ValueError("entrée de la machine : passe par la fenêtre UAC")
     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, f"{APPROUVE}\\{sous}", 0, winreg.KEY_SET_VALUE) as k:
         winreg.SetValueEx(k, nom, 0, winreg.REG_BINARY, _valeur_approuve(actif))
+
+
+def supprimer(id_: str) -> str:
+    """Retire une ligne morte (programme absent) du démarrage de ton compte ; refuse tout le reste. Rend le nom."""
+    e = retrouver(id_)
+    if not e.get("supprimable"):
+        raise ValueError("ce programme existe encore : désactive-le plutôt")
+    _, sous, nom = id_.split("|", 2)
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN, 0, winreg.KEY_SET_VALUE) as k:
+        winreg.DeleteValue(k, nom)
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, f"{APPROUVE}\\{sous}", 0, winreg.KEY_SET_VALUE) as k:
+            winreg.DeleteValue(k, nom)
+    except OSError:
+        pass                                                              # jamais désactivée : pas de marque
+    return nom
 
 
 def effacer_traces() -> int:

@@ -1,6 +1,10 @@
 {
-  "version": "1.3.0",
+  "version": "1.4.0",
   "nouveautes": [
-    "Bouton « Mettre à jour Monitoring PC » : il cherche la dernière version et te demande avant d'installer"
+    "Six thèmes au choix, dont Matrix, Terminal et Cyberpunk (bouton « Thème »)",
+    "Tous les journaux Windows lus et expliqués en français simple",
+    "Tri et recherche dans les listes et les tableaux",
+    "Moyenne de chaque courbe de l'historique, et débit réseau par programme (à activer une fois)",
+    "Corrigé : un disque très abîmé cachait les autres erreurs du journal Windows"
   ]
 }

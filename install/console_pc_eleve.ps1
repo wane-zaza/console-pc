@@ -1,7 +1,7 @@
 ﻿# Actions de Monitoring PC qui demandent les droits administrateur. Lance par le gestionnaire via « Start-Process -Verb RunAs » :
 # Windows affiche la fenetre UAC sur le PC, rien ne se passe sans ton « Oui ». Liste FIXE d'actions, aucune commande ni adresse recue de l'exterieur.
 # Resultat : donnees\console_pc_eleve.json (lu par la console) ; detail : journaux\console_pc_eleve.log.
-param([Parameter(Mandatory = $true)][ValidateSet("windows_update", "nvidia", "capteurs", "securite", "maintenance", "pilotes", "disques")][string]$Action)
+param([Parameter(Mandatory = $true)][ValidateSet("windows_update", "nvidia", "capteurs", "securite", "maintenance", "pilotes", "disques", "acces")][string]$Action)
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 $racine = Split-Path -Parent $PSScriptRoot
@@ -74,6 +74,13 @@ try {
         $json = ConvertTo-Json -InputObject @{ date = (Get-Date).ToString("yyyy-MM-dd HH:mm"); disques = $mesures } -Depth 5
         [IO.File]::WriteAllText((Join-Path $racine "donnees\console_pc_smart.json"), $json, (New-Object Text.UTF8Encoding $false))
         Ecrire "ok" "Usure lue sur $lus disque(s) sur $($mesures.Count)."
+    }
+    elseif ($Action -eq "acces") {
+        # Une seule fois : ton compte rejoint "Utilisateurs du journal de performances" (S-1-5-32-559), qui a le droit de lire le debit reseau. Rien d'autre.
+        $compte = (Get-CimInstance Win32_ComputerSystem).UserName      # la session ouverte, meme si la fenetre UAC a utilise un autre compte
+        if (-not $compte) { throw "session Windows introuvable" }
+        try { Add-LocalGroupMember -SID "S-1-5-32-559" -Member $compte } catch { if ($_.FullyQualifiedErrorId -notmatch "MemberExists") { throw } }
+        Ecrire "ok" "Droit accorde. Il prend effet a ta prochaine ouverture de session Windows (ou redemarrage)."
     }
     elseif ($Action -eq "pilotes") {
         # Pilotes choisis dans Monitoring PC : seulement ceux que Windows Update propose vraiment, retrouves par leur identifiant

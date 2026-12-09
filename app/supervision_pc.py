@@ -139,19 +139,27 @@ def cartes_reseau() -> list[dict]:
     return res
 
 
-def programmes_connectes() -> list[dict]:
+def programmes_connectes(debits: dict | None = None) -> list[dict]:
+    """Un programme = une ligne, échanges internes au PC exclus. `debits` : {pid: [octets/s reçus, envoyés]} (debit_pc.py)."""
+    debits = debits or {}
     try:
         conns = psutil.net_connections(kind="inet")
     except (psutil.Error, OSError):
         return []
-    compte = Counter(c.pid for c in conns if c.status == psutil.CONN_ESTABLISHED and c.raddr and c.pid)
-    res = []
-    for pid, n in compte.most_common(10):
+    interne = lambda ip: ip.startswith(("127.", "::ffff:127.")) or ip == "::1"
+    compte = Counter(c.pid for c in conns if c.status == psutil.CONN_ESTABLISHED and c.raddr and c.pid and not interne(c.raddr.ip))
+    res: dict = {}
+    for pid in {*compte, *debits}:
         try:
-            res.append({"nom": psutil.Process(pid).name(), "connexions": n})
-        except psutil.Error:
+            nom = psutil.Process(pid).name()
+        except (psutil.Error, ValueError):
             continue
-    return res[:8]
+        p = res.setdefault(nom, {"nom": nom, "connexions": 0, "recu": 0, "envoye": 0})
+        p["connexions"] += compte[pid]
+        recu, envoye = debits.get(pid, (0, 0))
+        p["recu"] += recu
+        p["envoye"] += envoye
+    return sorted(res.values(), key=lambda p: (-p["recu"] - p["envoye"], -p["connexions"], p["nom"].lower()))[:40]
 
 
 # ------------------------------------------------------------------ disques
@@ -200,13 +208,14 @@ VALIDITE_PROCESSUS_S = 8
 def _passage_processus() -> dict:
     t, coeurs = time.time(), psutil.cpu_count() or 1
     dt, avant = t - PROCESSUS["t"], PROCESSUS["temps"]
-    temps, cpu, ram = {}, {}, {}
+    temps, cpu, ram, nb = {}, {}, {}, Counter()
     for p in psutil.process_iter(["name", "memory_info", "cpu_times"]):
         nom, mem, ct = p.info["name"], p.info["memory_info"], p.info["cpu_times"]
         if not nom or p.pid == 0:
             continue
         if mem:
             ram[nom] = ram.get(nom, 0) + mem.rss
+            nb[nom] += 1
         if ct:
             temps[p.pid] = ct.user + ct.system
             if p.pid in avant and dt > 0:
@@ -214,8 +223,10 @@ def _passage_processus() -> dict:
                 g["cpu_pct"] += max(0.0, temps[p.pid] - avant[p.pid]) / dt / coeurs * 100
                 g["instances"] += 1
     PROCESSUS.update(t=t, temps=temps)
+    cpus = {n: round(g["cpu_pct"], 1) for n, g in cpu.items()}
+    tous = [{"nom": n, "cpu_pct": cpus.get(n, 0), "ram_mo": round(o / 1024**2), "instances": nb[n]} for n, o in ram.items()]
     top = [dict(g, cpu_pct=round(g["cpu_pct"], 1)) for g in sorted(cpu.values(), key=lambda g: -g["cpu_pct"]) if g["cpu_pct"] >= 0.1]
-    return {"top_cpu": top[:8], "nb_processus": len(temps),
+    return {"top_cpu": top[:8], "nb_processus": len(temps), "programmes": sorted(tous, key=lambda p: (-p["cpu_pct"], -p["ram_mo"]))[:60],
             "top_ram": [{"nom": n, "ram_mo": round(o / 1024**2)} for n, o in sorted(ram.items(), key=lambda x: -x[1])[:8]]}
 
 
@@ -234,7 +245,9 @@ async def programmes() -> dict:
 # ------------------------------------------------------------------ journal Windows (7 jours, cache 10 min ; lecture sans droits administrateur)
 SCRIPT_JOURNAL = r"""
 $debut = (Get-Date).AddDays(-7)
-$sys = Get-WinEvent -FilterHashtable @{LogName='System'; StartTime=$debut; Level=1,2,3} -MaxEvents 4000 -ErrorAction SilentlyContinue |
+$x = "(Level=1 or Level=2 or Level=3) and TimeCreated[timediff(@SystemTime) <= 604800000]"
+# Les erreurs de disque à part : un disque mourant en écrit des milliers et cacherait tout le reste
+$sys = @(Get-WinEvent -LogName System -FilterXPath "*[System[Provider[@Name!='disk'] and $x]]" -MaxEvents 4000) + @(Get-WinEvent -LogName System -FilterXPath "*[System[Provider[@Name='disk'] and $x]]" -MaxEvents 12000) |
   Where-Object { ($_.ProviderName -eq 'Microsoft-Windows-Kernel-Power' -and $_.Id -eq 41) -or ($_.ProviderName -eq 'EventLog' -and $_.Id -eq 6008) -or
     ($_.ProviderName -match 'WER-SystemErrorReporting' -and $_.Id -eq 1001) -or $_.ProviderName -eq 'Microsoft-Windows-WHEA-Logger' -or
     ($_.ProviderName -in @('disk','Ntfs','stornvme','storahci','Microsoft-Windows-Ntfs') -and $_.Level -le 3) -or ($_.ProviderName -in @('Display','nvlddmkm') -and $_.Level -le 2) -or
@@ -312,12 +325,14 @@ def resumer_journal(evenements: list[dict]) -> dict:
         if not c:
             continue
         g = cats.setdefault(c, {"categorie": c, "libelle": CATEGORIES[c][0], "materiel": CATEGORIES[c][1], "conseil": CATEGORIES[c][4], "nombre": 0, "nouveaux": 0,
-                                "traite_le": deja.get(c), "dernier": e.get("t"), "exemples": [], "objets": Counter()})
+                                "traite_le": deja.get(c), "dernier": e.get("t"), "exemples": [], "objets": Counter(), "pannes": {}})
         g["nombre"] += 1
         g["nouveaux"] += e.get("t", "") > deja.get(c, "")
         objet = objet_evenement(c, e)
         if objet:
             g["objets"][str(objet)[:60]] += 1
+            if c == "disque" and e.get("source") == "disk" and e.get("id") == 52:      # le disque annonce lui-même sa panne (date la plus récente)
+                g["pannes"].setdefault(objet, e.get("t", ""))
         if len(g["exemples"]) < 5:
             g["exemples"].append({"t": e.get("t"), "source": e.get("source"), "id": e.get("id"), "objet": str(objet)[:60]})
     for g in cats.values():

@@ -33,7 +33,9 @@ import acquits_pc
 import bilan_pc
 import config
 import demarrage_pc
+import debit_pc
 import disques_pc
+import journaux_pc
 import maj_app
 import materiel_pc
 import rapport_pc
@@ -753,7 +755,8 @@ async def maj_office(etat: dict) -> None:
 
 
 ACTIONS_ELEVEES = {"windows_update": "Installation des mises à jour Windows", "nvidia": "Installation du pilote NVIDIA",
-                   "capteurs": "Activation des capteurs (LibreHardwareMonitor)", "securite": "Corrections de sécurité et de maintenance", "pilotes": "Mise à jour de pilotes", "maintenance": "Réparation longue", "disques": "Lecture de l'usure des disques"}
+                   "capteurs": "Activation des capteurs (LibreHardwareMonitor)", "securite": "Corrections de sécurité et de maintenance", "pilotes": "Mise à jour de pilotes", "maintenance": "Réparation longue", "disques": "Lecture de l'usure des disques",
+                   "acces": "Accès au débit par programme"}
 
 
 async def preparer_capteurs() -> None:
@@ -1019,6 +1022,8 @@ def score(inv: dict | None, maj: dict | None, d: dict | None, journal: dict | No
                 perdre(3, "matériel", f"Disque « {disque['nom']} » à {disque['temp_c']:.0f} °C.", "Températures", "capteurs", f"disque_chaud:{disque['nom']}")
     avis = disques_pc.avis((inv or {}).get("disques") or [], journal)
     pertes += sup.pertes_supervision(journal, internet, d, s_) + securite_pc.pertes(constats) + disques_pc.pertes(avis)
+    pannes = {p["cle"].replace("disque_panne:", "disque_sante:") for p in pertes if p["cle"].startswith("disque_panne:")}
+    pertes = [p for p in pertes if p["cle"] not in pannes]               # un disque mourant = une seule ligne (la plus précise), pas deux
     solutions_pc.ajouter(pertes, journal, constats)
     disque_mourant = any(a["niveau"] == "critique" for a in avis.values())
     for p in pertes:
@@ -1102,7 +1107,7 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
         if journal:
             journal = {**journal, "categories": [{**g, "solution": solutions_pc.sans_traiter(s) if not g["nouveaux"] else s} for g in journal["categories"]
                                                     for s in [solutions_pc.pour(f"journal:{g['categorie']}", journal, constats)]]}
-        reseau = {"cartes": sup.cartes_reseau(), "connectes": await asyncio.to_thread(sup.programmes_connectes)}
+        reseau = {"cartes": sup.cartes_reseau()}
         if inv:
             inv = {**inv, "pilotes": acquits_pc.annoter_pilotes(inv.get("pilotes") or [], (maj or {}).get("pilotes_wu"))}
         note = score(inv, maj, d, journal, d.get("internet"), constats)
@@ -1200,6 +1205,15 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
         config.journaliser_action(requete["utilisateur"], f"Monitoring PC : démarrage, {e['nom']} -> {'activé' if corps['actif'] else 'désactivé'}")
         return web.json_response({"ok": True, "message": message})
 
+    async def post_demarrage_supprimer(requete):
+        corps = await requete.json()
+        try:
+            nom = await asyncio.to_thread(demarrage_pc.supprimer, str(corps.get("id")) if isinstance(corps, dict) else "")
+        except (ValueError, OSError) as err:
+            return web.json_response({"erreur": str(err)}, status=400)
+        config.journaliser_action(requete["utilisateur"], f"Monitoring PC : ligne de démarrage « {nom} » supprimée")
+        return web.json_response({"ok": True, "message": f"« {nom} » retiré du démarrage."})
+
     async def post_demarrage_traces(requete):
         n = await asyncio.to_thread(demarrage_pc.effacer_traces)
         config.journaliser_action(requete["utilisateur"], "Monitoring PC : traces de démarrage effacées", str(n))
@@ -1230,6 +1244,24 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
 
     async def get_direct(requete):
         return web.json_response(await direct(detail=True))
+
+    async def get_reseau(requete):
+        """Programmes connectés et débit de chacun : demandé toutes les 3 s tant que l'onglet Réseau est ouvert (l'écoute s'arrête ensuite seule)."""
+        import fond
+        debit = debit_pc.mesurer(fond.lancer)
+        if debit["etat"] == "refus" and (etat_eleve("acces") or {}).get("etat") == "ok":
+            debit["etat"] = "erreur" if debit_pc.dans_le_groupe() else "reconnexion"
+        return web.json_response({"debit": debit["etat"], "connectes": await asyncio.to_thread(sup.programmes_connectes, debit["debits"])})
+
+    async def get_journaux(requete):
+        return web.json_response(await journaux_pc.lister(_ps))
+
+    async def get_journaux_lire(requete):
+        q = requete.query
+        try:
+            return web.json_response(await journaux_pc.lire(_ps, q.get("nom", journaux_pc.TOUS), int(q.get("jours", "7")), q.get("tout") == "1"))
+        except (ValueError, RuntimeError) as err:
+            return web.json_response({"erreur": str(err)}, status=400)
 
     async def get_historique(requete):
         return web.json_response(historique(requete.query.get("periode", "1h"), await trous_pc.evenements(_ps)))
@@ -1298,7 +1330,7 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
             await lancer_eleve("pilotes")
             config.journaliser_action(requete["utilisateur"], f"Monitoring PC : mise à jour de {len(ids)} pilote(s) (fenêtre UAC)")
             return web.json_response({"ok": True, "message": "Accepte la fenêtre Windows (UAC) sur le PC."})
-        if type_ in ("windows_update", "nvidia", "capteurs", "disques"):          # « securite » et « maintenance » : seulement par /securite/corriger
+        if type_ in ("windows_update", "nvidia", "capteurs", "disques", "acces"):          # « securite » et « maintenance » : seulement par /securite/corriger
             if err := occupee(type_):
                 return web.json_response({"erreur": err}, status=409)
             if type_ == "nvidia" and not FICHIER_NVIDIA.is_file():
@@ -1320,6 +1352,9 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
     app.router.add_get("/api/pc/etat", get_etat)
     app.router.add_get("/api/pc/direct", get_direct)
     app.router.add_get("/api/pc/historique", get_historique)
+    app.router.add_get("/api/pc/reseau", get_reseau)
+    app.router.add_get("/api/pc/journaux", get_journaux)
+    app.router.add_get("/api/pc/journaux/lire", get_journaux_lire)
     app.router.add_post("/api/pc/inventaire", post_inventaire)
     app.router.add_post("/api/pc/rechercher", post_rechercher)
     app.router.add_post("/api/pc/installer", post_installer)
@@ -1336,6 +1371,7 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
     app.router.add_get("/api/pc/maintenance", get_maintenance)
     app.router.add_post("/api/pc/maintenance/arreter", post_maintenance_arreter)
     app.router.add_post("/api/pc/demarrage", post_demarrage)
+    app.router.add_post("/api/pc/demarrage/supprimer", post_demarrage_supprimer)
     app.router.add_post("/api/pc/demarrage/traces", post_demarrage_traces)
     app.router.add_get("/api/pc/bilan", get_bilan)
     app.router.add_get("/api/pc/rapport", get_rapport)
