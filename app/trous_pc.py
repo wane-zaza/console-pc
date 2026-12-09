@@ -1,4 +1,4 @@
-"""Console PC : les trous de l'historique. Pour chaque période sans mesure, le journal Windows (allumages, extinctions, veilles) dit si le PC était
+"""Monitoring PC : les trous de l'historique. Pour chaque période sans mesure, le journal Windows (allumages, extinctions, veilles) dit si le PC était
 « eteint » (courbes à 0) ou allumé « sans_mesure » (courbes coupées). Lecture seule."""
 from __future__ import annotations
 

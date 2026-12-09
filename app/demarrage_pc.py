@@ -1,5 +1,5 @@
 """Programmes lancés au démarrage de Windows : liste RÉELLE (registre Run + dossiers Démarrage, pas le cache WMI), état activé/désactivé comme
-le Gestionnaire des tâches (clés StartupApproved), et bascule depuis la Console PC.
+le Gestionnaire des tâches (clés StartupApproved), et bascule depuis Monitoring PC.
 
 - Entrées de TON compte (HKCU, ton dossier Démarrage) : basculées directement, sans droits administrateur.
 - Entrées de la machine (HKLM, dossier Démarrage commun) : basculées par le script élevé (fenêtre UAC), code « demarrage_basculer ».

@@ -1,4 +1,4 @@
-"""Une solution pour chaque point perdu de la Console PC : des boutons (action directe) et/ou une mini-procédure (étapes).
+"""Une solution pour chaque point perdu de Monitoring PC : des boutons (action directe) et/ou une mini-procédure (étapes).
 
 `ajouter(pertes, journal, constats)` complète chaque perte (clé `cle`) avec {"etapes": [...], "boutons": [...]}.
 Boutons, exécutés par la page :

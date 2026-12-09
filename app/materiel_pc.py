@@ -1,4 +1,4 @@
-"""Console PC : ce qui change d'un PC à l'autre (marque de la carte graphique, du PC, présence de l'IA locale)."""
+"""Monitoring PC : ce qui change d'un PC à l'autre (marque de la carte graphique, du PC, présence de l'IA locale)."""
 from __future__ import annotations
 
 import re
@@ -6,7 +6,7 @@ from urllib.parse import quote
 
 import config
 
-IA_LOCALE = (config.RACINE / "config.yaml").is_file()           # Console PC du projet IA locale, ou installée seule sur un autre PC
+IA_LOCALE = (config.RACINE / "config.yaml").is_file()           # Monitoring PC du projet IA locale, ou installée seule sur un autre PC
 URL_CARTES_NVIDIA = "https://www.nvidia.com/Download/API/lookupValueSearch.aspx?TypeID=3"
 URL_PILOTE_NVIDIA = ("https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php?func=DriverManualLookup"
                      "&psid={psid}&pfid={pfid}&osID=57&languageCode=1033&isWHQL=1&dch=1&sort1=0&numberOfResults=1")

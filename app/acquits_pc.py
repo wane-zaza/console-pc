@@ -1,4 +1,4 @@
-"""Console PC : ce que l'utilisateur a acquitté faute de mise à jour (vieux pilotes, failles d'un logiciel déjà à la dernière version).
+"""Monitoring PC : ce que l'utilisateur a acquitté faute de mise à jour (vieux pilotes, failles d'un logiciel déjà à la dernière version).
 Un acquittement vaut pour la version (et les failles) vues ce jour-là : tout changement le fait tomber."""
 from __future__ import annotations
 

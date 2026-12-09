@@ -1,10 +1,10 @@
-"""Console PC en application à part : supervision du PC sans le panneau d'administration et sans connexion.
+"""Monitoring PC en application à part : supervision du PC sans le panneau d'administration et sans connexion.
 
 - Serveur local http://127.0.0.1:8095/pc (jamais sur le réseau). Pas de mot de passe : seuls ce PC et ses programmes y accèdent.
   Protections : hôte vérifié (anti réassociation DNS), toute modification exige l'en-tête X-Console (une page web d'un autre site ne peut pas l'envoyer)
   et une origine locale, CSP à nonce comme le panneau.
 - Icône près de l'horloge (flèche ^) : Ouvrir, Arrêter ; notifications Windows des incidents.
-- Fenêtre à part (Edge ou Chrome en mode application), bouton « Arrêter la Console PC » dans la page.
+- Fenêtre à part (Edge ou Chrome en mode application), bouton « Arrêter Monitoring PC » dans la page.
 
 Lancer : pythonw app\\console_pc_app.py           (démarrage de Windows : icône seulement)
          pythonw app\\console_pc_app.py --ouvrir  (raccourci du Bureau : ouvre aussi la fenêtre ; si elle tourne déjà, ouvre seulement la fenêtre)
@@ -78,10 +78,10 @@ def deja_lancee() -> bool:
 
 
 def port_pris_par_un_autre() -> bool:
-    """Le port répond, mais ce n'est pas la Console PC."""
+    """Le port répond, mais ce n'est pas Monitoring PC."""
     try:
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(URL, timeout=10) as r:
-            return b"<title>Console PC</title>" not in r.read(4000)
+            return b"<title>Monitoring PC</title>" not in r.read(4000)
     except (OSError, ValueError):
         return True
 
@@ -95,7 +95,7 @@ async def securite(requete: web.Request, handler):          # aiohttp passe « h
         origine = requete.headers.get("Origin")
         if requete.headers.get("X-Console") != "1" or (origine and origine not in ORIGINES):
             return web.json_response({"erreur": "Requête refusée (origine)."}, status=403)
-    requete["utilisateur"] = "Console PC"
+    requete["utilisateur"] = "Monitoring PC"
     try:
         reponse = await handler(requete)
     except json.JSONDecodeError:
@@ -132,7 +132,7 @@ def creer_app(arreter) -> web.Application:
 
     async def post_arreter(requete):
         asyncio.get_running_loop().call_later(0.3, arreter)
-        return web.json_response({"ok": True, "message": "La Console PC s'arrête. Relance-la avec l'icône « Console PC » du Bureau."})
+        return web.json_response({"ok": True, "message": "Monitoring PC s'arrête. Relance-le avec l'icône « Monitoring PC » du Bureau."})
 
     async def post_ouvrir(requete):
         """Ouvre un lien de la page dans le navigateur par défaut de Windows (sinon la fenêtre de l'application l'ouvrirait dans Edge)."""
@@ -168,9 +168,9 @@ def lancer_icone(arreter):
     except ImportError:
         log.warning("pystray absent : pas d'icône près de l'horloge")
         return None
-    icone = pystray.Icon("console_pc", image_icone(), "Console PC — supervision du PC",
-                         pystray.Menu(pystray.MenuItem("Ouvrir la Console PC", lambda *_: ouvrir_fenetre(), default=True),
-                                      pystray.MenuItem("Arrêter la Console PC", lambda *_: arreter())))
+    icone = pystray.Icon("console_pc", image_icone(), "Monitoring PC — supervision du PC",
+                         pystray.Menu(pystray.MenuItem("Ouvrir Monitoring PC", lambda *_: ouvrir_fenetre(), default=True),
+                                      pystray.MenuItem("Arrêter Monitoring PC", lambda *_: arreter())))
     threading.Thread(target=icone.run, name="icone", daemon=True).start()
 
     def notifier(titre: str, message: str) -> None:
@@ -197,13 +197,13 @@ async def principal(ouvrir: bool) -> None:
     config.ecrire_atomique(sup.FICHIER_APP, json.dumps({"pid": os.getpid(), "port": PORT, "debut": time.strftime("%Y-%m-%d %H:%M")}))
     mesures = asyncio.create_task(console_pc.boucle_mesures(None))
     prechauffe = asyncio.gather(console_pc.inventaire(), sup.lire_journal(console_pc._ps), return_exceptions=True)   # ~20 s : prêts avant l'ouverture de la page
-    log.info("Console PC démarrée sur %s", URL)
+    log.info("Monitoring PC démarré sur %s", URL)
     if ouvrir:
         ouvrir_fenetre()
     try:
         await fin.wait()
     finally:
-        log.info("Console PC arrêtée")
+        log.info("Monitoring PC arrêté")
         mesures.cancel()
         prechauffe.cancel()
         await asyncio.wait([mesures], timeout=15)                  # ventilateurs rendus au BIOS avant de quitter
@@ -222,10 +222,10 @@ def main() -> None:
     journal.parent.mkdir(exist_ok=True)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s",
                         handlers=[RotatingFileHandler(journal, maxBytes=1_000_000, backupCount=2, encoding="utf-8")])
-    if deja_lancee():                   # une seule Console PC : le raccourci du Bureau ouvre juste la fenêtre
+    if deja_lancee():                   # un seul Monitoring PC : le raccourci du Bureau ouvre juste la fenêtre
         if port_pris_par_un_autre():
             import ctypes
-            ctypes.windll.user32.MessageBoxW(None, f"Un autre programme utilise déjà le port {PORT} : la Console PC ne peut pas démarrer.", "Console PC", 0x10)
+            ctypes.windll.user32.MessageBoxW(None, f"Un autre programme utilise déjà le port {PORT} : Monitoring PC ne peut pas démarrer.", "Monitoring PC", 0x10)
         elif ouvrir:
             ouvrir_fenetre()
         return

@@ -1,4 +1,4 @@
-﻿# Actions de la Console PC qui demandent les droits administrateur. Lance par le gestionnaire via « Start-Process -Verb RunAs » :
+﻿# Actions de Monitoring PC qui demandent les droits administrateur. Lance par le gestionnaire via « Start-Process -Verb RunAs » :
 # Windows affiche la fenetre UAC sur le PC, rien ne se passe sans ton « Oui ». Liste FIXE d'actions, aucune commande ni adresse recue de l'exterieur.
 # Resultat : donnees\console_pc_eleve.json (lu par la console) ; detail : journaux\console_pc_eleve.log.
 param([Parameter(Mandatory = $true)][ValidateSet("windows_update", "nvidia", "capteurs", "securite", "maintenance", "pilotes")][string]$Action)
@@ -46,7 +46,7 @@ try {
         Ecrire $(if ($ok -eq $liste.Count) { "ok" } else { "echec" }) $msg
     }
     elseif ($Action -eq "pilotes") {
-        # Pilotes choisis dans la Console PC : seulement ceux que Windows Update propose vraiment, retrouves par leur identifiant
+        # Pilotes choisis dans Monitoring PC : seulement ceux que Windows Update propose vraiment, retrouves par leur identifiant
         $f = Join-Path $racine "donnees\console_pc_pilotes_a_faire.json"
         $ids = @(Lire-Liste $f | ForEach-Object { [string]$_.id }); Remove-Item $f -Force
         $session = New-Object -ComObject Microsoft.Update.Session
@@ -121,7 +121,7 @@ try {
         else { Ecrire "echec" "LibreHardwareMonitor ne repond pas apres configuration (voir journaux\console_pc_eleve.log)" }
     }
     elseif ($Action -in "securite", "maintenance") {
-        # Corrections choisies dans la Console PC (donnees\console_pc_corrections_a_faire.json, ecrit par le serveur a partir de SA derniere analyse).
+        # Corrections choisies dans Monitoring PC (donnees\console_pc_corrections_a_faire.json, ecrit par le serveur a partir de SA derniere analyse).
         # Codes FIXES ci-dessous ; les cibles ne servent que de parametres (-Name, -LiteralPath...), jamais executees. Resultat : donnees\console_pc_corrections.json
         $fichier = Join-Path $racine "donnees\console_pc_corrections_a_faire$suffixe.json"
         $histo = Join-Path $racine "donnees\console_pc_corrections.json"

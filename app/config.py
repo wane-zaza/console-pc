@@ -1,4 +1,4 @@
-"""Console PC installée seule : emplacements et écriture des fichiers (version réduite du config.py d'IA locale, sans config.yaml)."""
+"""Monitoring PC installée seule : emplacements et écriture des fichiers (version réduite du config.py d'IA locale, sans config.yaml)."""
 from __future__ import annotations
 
 import json

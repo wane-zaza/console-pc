@@ -1,4 +1,4 @@
-"""Console PC : revue complète de l'ordinateur, dans un onglet à part du panneau (/pc).
+"""Monitoring PC : revue complète de l'ordinateur, dans un onglet à part du panneau (/pc).
 
 Inventaire du matériel, capteurs (LibreHardwareMonitor + nvidia-smi + psutil) avec 24 h / 7 jours d'historique, mises à jour
 (logiciels via winget, Windows Update, pilote NVIDIA, BIOS ASUS), sécurité (Defender, pare-feu, failles exploitées CISA KEV),
@@ -342,7 +342,7 @@ async def boucle_ventilateurs() -> None:
                     gpu = (await gpu_nvidia() or lhm.get("gpu")) if lhm and lhm.get("controles") else None
                     await ventilateurs.piloter(_identifiants_lhm(), (lhm or {}).get("controles") or [], (lhm or {}).get("cpu_c"), (gpu or {}).get("temp_c"), sup.seuils())
             except Exception:
-                log.debug("Console PC : pilotage des ventilateurs impossible", exc_info=True)
+                log.debug("Monitoring PC : pilotage des ventilateurs impossible", exc_info=True)
             await asyncio.sleep(3)
     finally:
         await asyncio.shield(ventilateurs.rendre_au_bios(_identifiants_lhm()))
@@ -370,7 +370,7 @@ async def _boucle_mesures(histo: list) -> None:
         except asyncio.CancelledError:
             raise
         except Exception:
-            log.debug("Console PC : mesure impossible", exc_info=True)
+            log.debug("Monitoring PC : mesure impossible", exc_info=True)
         await asyncio.sleep(INTERVALLE_S)
 
 
@@ -947,7 +947,7 @@ def score(inv: dict | None, maj: dict | None, d: dict | None, journal: dict | No
     pertes += sup.pertes_supervision(journal, internet, d, s_) + securite_pc.pertes(constats)
     solutions_pc.ajouter(pertes, journal, constats)
     return {**sup.trois_scores(pertes), "pertes": sorted(pertes, key=lambda p: -p["points"]),
-            # Détail cliquable dans la Console PC : chaque critère vérifié, ses points perdus et l'onglet où agir.
+            # Détail cliquable dans Monitoring PC : chaque critère vérifié, ses points perdus et l'onglet où agir.
             "criteres": [{"nom": nom, "onglet": onglet, "perdu": sum(p["points"] for p in pertes if p["critere"] == nom)} for nom, onglet in CRITERES_SCORE]}
 
 
@@ -958,19 +958,19 @@ def resume_pour_brief() -> list[tuple[str, str]]:
     if isinstance(maj, dict):
         failles = maj.get("failles") or []
         if failles:
-            recos.append(("haute", f"Console PC : faille activement exploitée connue sur {', '.join(sorted({f['logiciel'] for f in failles})[:4])} — mets à jour (onglet Mises à jour)."))
+            recos.append(("haute", f"Monitoring PC : faille activement exploitée connue sur {', '.join(sorted({f['logiciel'] for f in failles})[:4])} — mets à jour (onglet Mises à jour)."))
         secu = [u for u in maj.get("windows") or [] if u.get("securite")]
         if secu:
-            recos.append(("haute" if len(secu) > 1 else "moyenne", f"Console PC : {len(secu)} mise(s) à jour de sécurité Windows en attente."))
+            recos.append(("haute" if len(secu) > 1 else "moyenne", f"Monitoring PC : {len(secu)} mise(s) à jour de sécurité Windows en attente."))
         n = len(maj.get("logiciels") or [])
         if n:
-            recos.append(("info", f"Console PC : {n} logiciel(s) à mettre à jour (recherche du {maj.get('date', '?')})."))
+            recos.append(("info", f"Monitoring PC : {n} logiciel(s) à mettre à jour (recherche du {maj.get('date', '?')})."))
         for cle, nom in (("nvidia", "Pilote NVIDIA"), ("bios", "BIOS")):
             x = maj.get(cle) or {}
             if x.get("a_jour") is False:
-                recos.append(("info", f"Console PC : {nom} {x.get('installe')} → {x.get('disponible')} disponible."))
+                recos.append(("info", f"Monitoring PC : {nom} {x.get('installe')} → {x.get('disponible')} disponible."))
     for i in sup.incidents(jours=1):                     # incidents des dernières 24 h (fichier : marche aussi quand c'est l'application à part qui mesure)
-        recos.append(("haute" if i["niveau"] == "grave" else "moyenne", f"Console PC ({i['debut']}) : {i['titre']} — {i['detail']}"))
+        recos.append(("haute" if i["niveau"] == "grave" else "moyenne", f"Monitoring PC ({i['debut']}) : {i['titre']} — {i['detail']}"))
     return recos
 
 
@@ -990,10 +990,10 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
             try:
                 await coro_fabrique(etat)
             except Exception as err:
-                log.exception("Console PC : %s", libelle)
+                log.exception("Monitoring PC : %s", libelle)
                 etat["erreur"] = f"{err.__class__.__name__} : {str(err)[:300]}"
             etat.update(en_cours=False, fin=_maintenant(), phase="")
-            config.journaliser_action(utilisateur, f"Console PC : {libelle}" + (" (échec)" if etat["erreur"] or any(not e["ok"] for e in etat["etapes"]) else ""))
+            config.journaliser_action(utilisateur, f"Monitoring PC : {libelle}" + (" (échec)" if etat["erreur"] or any(not e["ok"] for e in etat["etapes"]) else ""))
         import fond
         fond.lancer(executer())
         return web.json_response({"ok": True})
@@ -1008,7 +1008,7 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
             inv = await inventaire()
         except Exception as err:
             inv = None
-            log.info("Console PC : inventaire indisponible (%s)", err)
+            log.info("Monitoring PC : inventaire indisponible (%s)", err)
         import fond
         if sup.JOURNAL["donnees"] is None and not sup.JOURNAL["en_cours"]:
             fond.lancer(sup.lire_journal(_ps))             # première lecture (quelques secondes) : la page l'affichera au rafraîchissement suivant
@@ -1037,7 +1037,7 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
             sup.traiter(corps.get("categorie") if isinstance(corps, dict) else None)
         except ValueError as err:
             return web.json_response({"erreur": str(err)}, status=400)
-        config.journaliser_action(requete["utilisateur"], f"Console PC : journal « {corps['categorie']} » marqué traité")
+        config.journaliser_action(requete["utilisateur"], f"Monitoring PC : journal « {corps['categorie']} » marqué traité")
         return web.json_response({"ok": True, "message": "Marqué comme traité : seuls les nouveaux événements compteront."})
 
     async def post_securite_analyser(requete):
@@ -1058,7 +1058,7 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
         for a, l in lots.items():
             securite_pc.preparer(l, a)
             await lancer_eleve(a)
-        config.journaliser_action(requete["utilisateur"], "Console PC : corrections (fenêtre UAC)", ", ".join(c["libelle"] for c in corrections)[:300])
+        config.journaliser_action(requete["utilisateur"], "Monitoring PC : corrections (fenêtre UAC)", ", ".join(c["libelle"] for c in corrections)[:300])
         return web.json_response({"ok": True, "message": "Accepte la fenêtre Windows (UAC) sur le PC."})
 
     async def get_maintenance(requete):
@@ -1066,7 +1066,7 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
 
     async def post_maintenance_arreter(requete):
         config.ecrire_atomique(FICHIER_ARRET, json.dumps({"date": _maintenant()}))
-        config.journaliser_action(requete["utilisateur"], "Console PC : arrêt de la réparation demandé")
+        config.journaliser_action(requete["utilisateur"], "Monitoring PC : arrêt de la réparation demandé")
         return web.json_response({"ok": True, "message": "Arrêt demandé : effectif en quelques secondes."})
 
     async def post_demarrage(requete):
@@ -1087,12 +1087,12 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
                 message = "Accepte la fenêtre Windows (UAC) sur le PC."
         except (ValueError, OSError) as err:
             return web.json_response({"erreur": str(err)}, status=400)
-        config.journaliser_action(requete["utilisateur"], f"Console PC : démarrage, {e['nom']} -> {'activé' if corps['actif'] else 'désactivé'}")
+        config.journaliser_action(requete["utilisateur"], f"Monitoring PC : démarrage, {e['nom']} -> {'activé' if corps['actif'] else 'désactivé'}")
         return web.json_response({"ok": True, "message": message})
 
     async def post_demarrage_traces(requete):
         n = await asyncio.to_thread(demarrage_pc.effacer_traces)
-        config.journaliser_action(requete["utilisateur"], "Console PC : traces de démarrage effacées", str(n))
+        config.journaliser_action(requete["utilisateur"], "Monitoring PC : traces de démarrage effacées", str(n))
         return web.json_response({"ok": True, "message": f"{n} trace(s) effacée(s)."})
 
     async def post_ventilation(requete):
@@ -1100,7 +1100,7 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
             r = ventilateurs.enregistrer(await requete.json())
         except ValueError as err:
             return web.json_response({"erreur": str(err)}, status=400)
-        config.journaliser_action(requete["utilisateur"], f"Console PC : ventilation en mode {r['mode']}")
+        config.journaliser_action(requete["utilisateur"], f"Monitoring PC : ventilation en mode {r['mode']}")
         return web.json_response({"ok": True, "message": f"Mode {ventilateurs.MODES[r['mode']]['libelle']} : appliqué en quelques secondes.", "ventilation": r})
 
     async def get_incidents(requete):
@@ -1111,7 +1111,7 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
             s = sup.enregistrer_seuils(await requete.json())
         except ValueError as err:
             return web.json_response({"erreur": str(err)}, status=400)
-        config.journaliser_action(requete["utilisateur"], "Console PC : seuils d'alerte modifiés")
+        config.journaliser_action(requete["utilisateur"], "Monitoring PC : seuils d'alerte modifiés")
         return web.json_response({"ok": True, "seuils": s})
 
     async def post_journal(requete):
@@ -1138,7 +1138,7 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
             p = ignorer_maj(corps["id"], corps["ignorer"])
         except ValueError as err:
             return web.json_response({"erreur": str(err)}, status=400)
-        config.journaliser_action(requete["utilisateur"], f"Console PC : mise à jour de {p['nom']} {'ignorée' if corps['ignorer'] else 'rétablie'}")
+        config.journaliser_action(requete["utilisateur"], f"Monitoring PC : mise à jour de {p['nom']} {'ignorée' if corps['ignorer'] else 'rétablie'}")
         return web.json_response({"ok": True, "message": f"{p['nom']} : ignoré jusqu'à la prochaine version." if corps["ignorer"] else f"{p['nom']} : de nouveau proposé."})
 
     async def post_acquitter(requete):
@@ -1151,7 +1151,7 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
             noms = acquits_pc.acquitter(corps["genre"], corps["nom"], corps["oui"], pilotes, brut.get("failles") or [])
         except (ValueError, RuntimeError) as err:
             return web.json_response({"erreur": str(err)}, status=400)
-        config.journaliser_action(requete["utilisateur"], f"Console PC : {'acquitté' if corps['oui'] else 'remis à traiter'}", ", ".join(noms)[:300])
+        config.journaliser_action(requete["utilisateur"], f"Monitoring PC : {'acquitté' if corps['oui'] else 'remis à traiter'}", ", ".join(noms)[:300])
         return web.json_response({"ok": True, "message": f"{len(noms)} élément(s) {'acquitté(s)' if corps['oui'] else 'remis à traiter'}."})
 
     async def post_installer(requete):
@@ -1186,7 +1186,7 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
                 return web.json_response({"erreur": err}, status=409)
             config.ecrire_atomique(FICHIER_PILOTES, json.dumps([{"code": "pilote", "id": i} for i in ids]))
             await lancer_eleve("pilotes")
-            config.journaliser_action(requete["utilisateur"], f"Console PC : mise à jour de {len(ids)} pilote(s) (fenêtre UAC)")
+            config.journaliser_action(requete["utilisateur"], f"Monitoring PC : mise à jour de {len(ids)} pilote(s) (fenêtre UAC)")
             return web.json_response({"ok": True, "message": "Accepte la fenêtre Windows (UAC) sur le PC."})
         if type_ in ("windows_update", "nvidia", "capteurs"):          # « securite » et « maintenance » : seulement par /securite/corriger
             if err := occupee(type_):
@@ -1194,7 +1194,7 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
             if type_ == "nvidia" and not FICHIER_NVIDIA.is_file():
                 return web.json_response({"erreur": "Pas de pilote NVIDIA à installer : relance la recherche des mises à jour."}, status=400)
             await lancer_eleve(type_)
-            config.journaliser_action(requete["utilisateur"], f"Console PC : {ACTIONS_ELEVEES[type_]} (fenêtre UAC)")
+            config.journaliser_action(requete["utilisateur"], f"Monitoring PC : {ACTIONS_ELEVEES[type_]} (fenêtre UAC)")
             return web.json_response({"ok": True, "message": "Accepte la fenêtre Windows (UAC) sur le PC."})
         return web.json_response({"erreur": "Type inconnu."}, status=400)
 
@@ -1203,7 +1203,7 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
 
     async def post_vider_temp(requete):
         r = await asyncio.to_thread(vider_temp)
-        config.journaliser_action(requete["utilisateur"], "Console PC : fichiers temporaires vidés", f"{r['fichiers']} fichiers, {r['go']} Go")
+        config.journaliser_action(requete["utilisateur"], "Monitoring PC : fichiers temporaires vidés", f"{r['fichiers']} fichiers, {r['go']} Go")
         return web.json_response(r)
 
     app.router.add_get("/pc", get_page)

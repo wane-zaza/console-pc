@@ -1,4 +1,4 @@
-"""Supervision du PC (Console PC) : ce que console_pc.py ne mesurait pas encore.
+"""Supervision du PC (Monitoring PC) : ce que console_pc.py ne mesurait pas encore.
 
 - disques : place de chaque lecteur, activité par disque physique ;
 - réseau : latence et pertes vers Internet (connexions TCP, sans droits administrateur), cartes réseau actives, programmes connectés ;
@@ -339,7 +339,7 @@ async def lire_journal(ps) -> dict | None:
         donnees = [donnees] if isinstance(donnees, dict) else donnees or []
         JOURNAL.update(brut=donnees, donnees=resumer_journal(donnees), t=time.time())
     except Exception:
-        log.info("Console PC : journal Windows illisible", exc_info=True)
+        log.info("Monitoring PC : journal Windows illisible", exc_info=True)
     finally:
         JOURNAL["en_cours"] = False
     return JOURNAL["donnees"]
@@ -410,10 +410,10 @@ def _ouvrir(cle: str, niveau_: str, titre: str, detail: str, valeur=None, ponctu
     _sauver(liste)
     if not ponctuel:
         OUVERTS[cle] = inc["t"]
-    log.warning("Console PC : %s — %s", titre, detail)
+    log.warning("Monitoring PC : %s — %s", titre, detail)
     if NOTIFIER:
         try:
-            NOTIFIER(f"Console PC : {titre}", detail)
+            NOTIFIER(f"Monitoring PC : {titre}", detail)
         except Exception:
             log.debug("notification impossible", exc_info=True)
 

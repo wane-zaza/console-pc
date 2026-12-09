@@ -1,56 +1,83 @@
-# Console PC
+# Monitoring PC
 
-Le tableau de bord de ton PC Windows : sa santé, ses mises à jour et sa sécurité, avec une note sur 100 et un bouton pour corriger chaque problème.
+**Le tableau de bord de ton PC Windows** : sa santé, ses mises à jour et sa sécurité, avec une note sur 100 et des boutons pour corriger ce qui ne va pas.
 
-## Installer
+### [⬇ Télécharger Monitoring PC](https://github.com/wane-zaza/monitoring-pc/archive/refs/heads/main.zip)
 
-1. Télécharge le projet : bouton vert **Code**, puis **Download ZIP**.
-2. Clic droit sur le zip, **Extraire tout**.
-3. Double-clique sur **Installer.cmd**. Compte 2 minutes.
+Gratuit, en français, pour Windows 10 et 11.
 
-La Console s'ouvre toute seule. Ensuite, utilise l'icône **Console PC** du Bureau.
+![Vue d'ensemble : la note du PC, les jauges et les points à corriger](captures/apercu.png)
+
+*Les captures montrent un PC inventé.*
+
+## Installer en 2 minutes
+
+1. [Télécharge le zip](https://github.com/wane-zaza/monitoring-pc/archive/refs/heads/main.zip).
+2. Clic droit dessus, **Extraire tout**.
+3. Double-clique sur **Installer.cmd**.
+
+L'application s'ouvre toute seule. Ensuite, utilise l'icône **Monitoring PC** du Bureau.
 
 > Windows peut afficher « Windows a protégé votre ordinateur » parce que le fichier n'est pas signé. Clique sur **Informations complémentaires**, puis **Exécuter quand même**.
 
-Il faut Windows 10 ou 11 (64 bits) et Internet. Les droits administrateur ne sont pas nécessaires pour installer.
+Il faut Windows en 64 bits et Internet, mais pas de droits administrateur. **PC du travail :** demande d'abord à ton service informatique.
 
-**PC du travail :** demande d'abord à ton service informatique.
+## Ce que ça fait
 
-## Ce qu'elle fait
-
-| Onglet | Contenu |
+| | Fonction |
 |---|---|
-| Aperçu | La note sur 100 et ce qui la fait baisser |
-| Matériel | Composants, disques, batterie, pilotes |
-| Capteurs | Températures, ventilateurs, historique sur 30 jours |
-| Mises à jour | Logiciels, Windows, carte graphique, BIOS, failles connues |
-| Sécurité | Pare-feu, antivirus, réglages risqués |
-| Réseau, programmes, journal | Ce qui ralentit ou plante |
-| Nettoyage | Place à récupérer, programmes au démarrage |
+| 🎯 | **Note sur 100**, avec ce qui la fait baisser et comment le corriger |
+| 🔄 | **Mises à jour** des logiciels, de Windows et de la carte graphique NVIDIA |
+| 🌡️ | **Températures** et historique sur 30 jours, avec alertes |
+| 🌀 | **Ventilateurs** : standard, silencieux, turbo ou pleine vitesse |
+| 🛡️ | **Sécurité** : réglages risqués, pare-feu, antivirus, failles exploitées par des pirates |
+| 💾 | **Disques** : place libre, état de santé, erreurs signalées par Windows |
+| 🖥️ | **Matériel** : tous les composants et l'âge des pilotes |
+| 🌐 | **Réseau** : latence, coupures, programmes connectés |
+| 📋 | **Plantages** : ce que Windows a enregistré, trié par cause |
+| 🧹 | **Nettoyage** et programmes lancés au démarrage |
 
-Elle fonctionne avec les cartes graphiques NVIDIA, AMD et Intel, sur PC fixe ou portable.
+Les mesures s'adaptent au PC : fixe ou portable, carte NVIDIA, AMD ou Intel. Certaines, comme les ventilateurs, dépendent du matériel.
 
-## Ce qu'elle ne fait pas sans toi
+## En images
 
-- **Rien n'est installé ni modifié sans un clic.** Ce qui touche à Windows demande en plus ton accord dans la fenêtre habituelle.
+### Mises à jour
+Tout en un clic, ou logiciel par logiciel. Tu peux aussi en ignorer.
+
+![Onglet Mises à jour](captures/maj.png)
+
+### Températures, historique et ventilateurs
+![Onglet Capteurs](captures/capteurs.png)
+
+### Sécurité
+Chaque problème est expliqué, avec une case à cocher pour le corriger.
+
+![Onglet Sécurité](captures/securite.png)
+
+### Matériel
+![Onglet Matériel](captures/materiel.png)
+
+### Nettoyage et démarrage
+![Onglet Nettoyage](captures/nettoyage.png)
+
+## Ce que ça ne fait pas sans toi
+
+- **Aucune mise à jour ni correction sans un clic.** Ce qui touche à Windows demande en plus ton accord dans la fenêtre habituelle.
 - **Tes données restent sur ton PC.** La page n'est visible que de lui. Internet sert aux recherches de mises à jour et au test de connexion.
-- **Le BIOS n'est jamais modifié** : elle donne seulement le lien du fabricant.
+- **Le BIOS n'est jamais modifié** : l'application donne seulement le lien du fabricant.
 
-## Températures
+## Activer les températures
 
-Windows ne les donne pas seul. Dans **Capteurs**, clique sur **Activer les capteurs** : la Console installe LibreHardwareMonitor, un logiciel libre.
+Windows ne les donne pas seul. Dans **Capteurs**, clique sur **Activer les capteurs** : cela installe LibreHardwareMonitor, un logiciel libre.
 
-## Mettre à jour
+## Mettre à jour ou désinstaller
 
-Télécharge le nouveau zip et relance **Installer.cmd**. Tes réglages et ton historique sont gardés.
-
-## Désinstaller
-
-Paramètres de Windows, **Applications installées**, **Console PC**, **Désinstaller**.
+- **Mettre à jour** : télécharge le nouveau zip et relance **Installer.cmd**. Tes réglages et ton historique sont gardés.
+- **Désinstaller** : Paramètres de Windows, **Applications installées**, **Monitoring PC**.
 
 ## Un souci ?
 
-- **« Un autre programme utilise déjà le port 8095 »** : ferme ce programme, puis relance la Console.
+- **« Un autre programme utilise déjà le port 8095 »** : ferme ce programme, puis relance Monitoring PC.
 - **Le téléchargement échoue** : le réseau bloque peut-être GitHub ou PyPI. Essaie depuis une autre connexion.
 - **Autre chose** : regarde `%LOCALAPPDATA%\Programs\ConsolePC\journaux\console_pc.log`.
 

@@ -1,4 +1,4 @@
-"""État de la sécurité du PC (Console PC, onglet Sécurité) : ce qui est anormal, bizarre ou à corriger, et la correction proposée.
+"""État de la sécurité du PC (Monitoring PC, onglet Sécurité) : ce qui est anormal, bizarre ou à corriger, et la correction proposée.
 
 - `analyser(ps)` : lecture SEULE, sans droits administrateur (~5 s, cache 30 min) : pare-feu (profils et règles entrantes), Bureau à distance,
   SMB1, comptes Invité/Administrateur, Defender, Secure Boot, UAC, proxy, fichier hosts, stratégie PowerShell, tâches planifiées élevées.
@@ -301,7 +301,7 @@ async def analyser(ps, forcer: bool = False) -> list[dict] | None:
             raise ValueError("analyse vide")
         ANALYSE.update(brut=brut, constats=constats(brut), t=time.time(), date=time.strftime("%Y-%m-%d %H:%M"))
     except Exception:
-        log.info("Console PC : analyse de sécurité impossible", exc_info=True)
+        log.info("Monitoring PC : analyse de sécurité impossible", exc_info=True)
     finally:
         ANALYSE["en_cours"] = False
     return ANALYSE["constats"]

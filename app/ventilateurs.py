@@ -1,10 +1,10 @@
-"""Modes de ventilation de la Console PC (carte graphique + ventilateurs branchés sur la carte mère), via LibreHardwareMonitor.
+"""Modes de ventilation de Monitoring PC (carte graphique + ventilateurs branchés sur la carte mère), via LibreHardwareMonitor.
 
 - Standard : rien n'est piloté, BIOS et pilote NVIDIA gardent la main (réglage d'usine, choisi par défaut).
 - Silencieux / Turbo : courbe température -> vitesse, recalculée toutes les 3 s (ventilateurs carte mère suivent le processeur, ceux de la carte graphique suivent le GPU).
 - Pleine vitesse : 100 %.
 Sécurités : 100 % dès qu'une température atteint son seuil d'alerte ; vitesse minimale ; température inconnue -> retour au BIOS ;
-à l'arrêt de la Console PC (bouton, icône, gestionnaire), tous les ventilateurs pilotés sont rendus au BIOS. Un ventilateur décoché (pompe de
+à l'arrêt de Monitoring PC (bouton, icône, gestionnaire), tous les ventilateurs pilotés sont rendus au BIOS. Un ventilateur décoché (pompe de
 watercooling par exemple) n'est jamais touché. Réglage : donnees/console_pc_ventilateurs.json."""
 from __future__ import annotations
 
@@ -120,7 +120,7 @@ async def piloter(ident: dict | None, controles: list[dict], cpu_c, gpu_c, seuil
 
 
 async def rendre_au_bios(ident: dict | None) -> None:
-    """À l'arrêt : chaque ventilateur que la Console PC a touché revient au BIOS / pilote."""
+    """À l'arrêt : chaque ventilateur que Monitoring PC a touché revient au BIOS / pilote."""
     if ident:
         for id_ in list(DERNIER):
             if await _envoyer(ident, id_, None):

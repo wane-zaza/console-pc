@@ -1,6 +1,6 @@
-﻿# Installe (ou met a jour) la Console PC pour CE compte Windows, sans droits administrateur.
+﻿# Installe (ou met a jour) Monitoring PC pour CE compte Windows, sans droits administrateur.
 # Tout va dans %LOCALAPPDATA%\Programs\ConsolePC : le programme, son propre Python et tes donnees. Rien d'autre n'est modifie sur le PC,
-# a part un raccourci sur le Bureau, un autre au demarrage de Windows, et la ligne « Console PC » dans Applications installees.
+# a part un raccourci sur le Bureau, un autre au demarrage de Windows, et la ligne « Monitoring PC » dans Applications installees.
 param([string]$Dest = (Join-Path $env:LOCALAPPDATA "Programs\ConsolePC"), [switch]$SansRaccourcis, [switch]$SansLancer)
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
@@ -22,15 +22,15 @@ try {
     $deja = Test-Path (Join-Path $Dest "app\console_pc_app.py")
     if ((Test-Path $Dest) -and -not $deja -and (Get-ChildItem $Dest -Force | Select-Object -First 1)) { throw "le dossier $Dest existe deja et contient autre chose" }
 
-    # Une Console PC deja ouverte : on l'arrete si c'est celle qu'on met a jour, sinon on ne touche a rien
+    # Un Monitoring PC deja ouvert : on l'arrete si c'est celle qu'on met a jour, sinon on ne touche a rien
     $actives = @(Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" | Where-Object { $_.CommandLine -like "*console_pc_app.py*" })
     $notres = @($actives | Where-Object { $_.CommandLine -like "*$Dest\app\*" })
-    if ($actives.Count -gt $notres.Count -and -not $SansLancer) { throw "une autre Console PC tourne deja sur ce PC : arrete-la d'abord" }
+    if ($actives.Count -gt $notres.Count -and -not $SansLancer) { throw "un autre Monitoring PC tourne deja sur ce PC : arrete-le d'abord" }
     if ($notres.Count) {
-        Etape "Arret de la Console PC en cours"
+        Etape "Arret de Monitoring PC en cours"
         try { Invoke-RestMethod -Method Post "http://127.0.0.1:$port/api/pc/arreter" -Headers @{ "X-Console" = "1" } -TimeoutSec 10 | Out-Null } catch {}
         for ($i = 0; $i -lt 20 -and (Get-Process -Id $notres.ProcessId -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
-        if (Get-Process -Id $notres.ProcessId -ErrorAction SilentlyContinue) { throw "la Console PC ne s'arrete pas : clic droit sur son icone pres de l'horloge, Arreter, puis recommence" }
+        if (Get-Process -Id $notres.ProcessId -ErrorAction SilentlyContinue) { throw "Monitoring PC ne s'arrete pas : clic droit sur son icone pres de l'horloge, Arreter, puis recommence" }
     }
 
     Etape "Copie dans $Dest"
@@ -73,13 +73,13 @@ try {
         & (Join-Path $Dest "install\console_pc_raccourcis.ps1") | Out-Null
         $cle = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ConsolePC"
         New-Item $cle -Force | Out-Null
-        foreach ($p in @{ DisplayName = "Console PC"; Publisher = "Console PC"; InstallLocation = $Dest; DisplayIcon = (Join-Path $Dest "app\console_pc.ico"); UninstallString = "`"$(Join-Path $Dest 'Desinstaller.cmd')`"" }.GetEnumerator()) { Set-ItemProperty $cle -Name $p.Key -Value $p.Value }
+        foreach ($p in @{ DisplayName = "Monitoring PC"; Publisher = "Monitoring PC"; InstallLocation = $Dest; DisplayIcon = (Join-Path $Dest "app\console_pc.ico"); UninstallString = "`"$(Join-Path $Dest 'Desinstaller.cmd')`"" }.GetEnumerator()) { Set-ItemProperty $cle -Name $p.Key -Value $p.Value }
         foreach ($n in "NoModify", "NoRepair") { Set-ItemProperty $cle -Name $n -Value 1 -Type DWord }
     }
     if (-not $SansLancer) {
         Start-Process (Join-Path $venv "Scripts\pythonw.exe") -ArgumentList "`"$(Join-Path $Dest 'app\console_pc_app.py')`" --ouvrir" -WorkingDirectory $Dest
     }
-    Write-Host "`n  Console PC $(if ($deja) { 'mise a jour' } else { 'installee' }). Elle s'ouvre maintenant ; ensuite : icone « Console PC » du Bureau.`n" -ForegroundColor Green
+    Write-Host "`n  Monitoring PC $(if ($deja) { 'mis a jour' } else { 'installe' }). Il s'ouvre maintenant ; ensuite : icone « Monitoring PC » du Bureau.`n" -ForegroundColor Green
 }
 catch {
     Write-Host "`n  Installation impossible : $($_.Exception.Message)`n" -ForegroundColor Red
