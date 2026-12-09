@@ -32,6 +32,7 @@ from aiohttp import web
 import acquits_pc
 import config
 import demarrage_pc
+import maj_app
 import materiel_pc
 import securite_pc
 import trous_pc
@@ -1024,7 +1025,7 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
             inv = {**inv, "pilotes": acquits_pc.annoter_pilotes(inv.get("pilotes") or [], (maj or {}).get("pilotes_wu"))}
         return web.json_response({"inventaire": inv, "maj": maj, "direct": d, "score": score(inv, maj, d, journal, d.get("internet"), constats), "taches": TACHES,
                                   "eleves": [e for a in ACTIONS_ELEVEES if a != "maintenance" and (e := etat_eleve(a))], "maintenance": etat_eleve("maintenance"), "journal": journal, "reseau": reseau, "lecteurs": sup.lecteurs(), "seuils": sup.description_seuils(),
-                                  "incidents": sup.incidents(30)[:200], "ouverts": list(sup.OUVERTS), "application": DANS_APP, "ia_locale": materiel_pc.IA_LOCALE, "page": PAGE.stat().st_mtime,
+                                  "incidents": sup.incidents(30)[:200], "ouverts": list(sup.OUVERTS), "application": DANS_APP, "ia_locale": materiel_pc.IA_LOCALE, "application_maj": maj_app.etat() if DANS_APP else None, "page": PAGE.stat().st_mtime,
                                   "securite": {"constats": constats, "date": securite_pc.ANALYSE.get("date"), "en_cours": securite_pc.ANALYSE["en_cours"],
                                                "regles": securite_pc.regles_tierces(securite_pc.ANALYSE["brut"]), "historique": [{**h, "i": i} for i, h in enumerate(securite_pc.historique())][-30:]},
                                   "demarrage": await asyncio.to_thread(demarrage_pc.liste),

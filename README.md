@@ -28,7 +28,7 @@ Il faut Windows en 64 bits et Internet, mais pas de droits administrateur. **PC 
 | | Fonction |
 |---|---|
 | 🎯 | **Note sur 100**, avec ce qui la fait baisser et comment le corriger |
-| 🔄 | **Mises à jour** des logiciels, de Windows et de la carte graphique NVIDIA |
+| 🔄 | **Mises à jour** des logiciels, de Windows, de la carte graphique NVIDIA et de l'application elle-même |
 | 🌡️ | **Températures** et historique sur 30 jours, avec alertes |
 | 🌀 | **Ventilateurs** : standard, silencieux, turbo ou pleine vitesse |
 | 🛡️ | **Sécurité** : réglages risqués, pare-feu, antivirus, failles exploitées par des pirates |
@@ -73,7 +73,7 @@ Windows ne les donne pas seul. Dans **Capteurs**, clique sur **Activer les capte
 
 ## Mettre à jour ou désinstaller
 
-- **Mettre à jour** : télécharge le nouveau zip et relance **Installer.cmd**. Le dossier, tes réglages et ton historique sont gardés.
+- **Mettre à jour** : l'application te prévient quand une nouvelle version existe. Clique sur **Mettre à jour**. Le dossier, tes réglages et ton historique sont gardés.
 - **Désinstaller** : Paramètres de Windows, **Applications installées**, **Monitoring PC**.
 
 ## Un souci ?

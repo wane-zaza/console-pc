@@ -1,7 +1,7 @@
 ﻿# Installe (ou met a jour) Monitoring PC pour CE compte Windows, sans droits administrateur.
 # Tout va dans un seul dossier, choisi au debut (par defaut %LOCALAPPDATA%\Programs\ConsolePC) : le programme, son propre Python et tes donnees. Rien d'autre n'est modifie sur le PC,
 # a part un raccourci sur le Bureau, un autre au demarrage de Windows, et la ligne « Monitoring PC » dans Applications installees.
-param([string]$Dest, [switch]$SansRaccourcis, [switch]$SansLancer)
+param([string]$Dest, [switch]$SansRaccourcis, [switch]$SansLancer, [switch]$MiseAJour)      # MiseAJour : lance par l'application elle-meme
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -18,7 +18,7 @@ function Executer($exe, [string[]]$arguments, $quoi) {
     if ($LASTEXITCODE -ne 0) { throw "$quoi a echoue (code $LASTEXITCODE)" }
 }
 # Un dossier a nous : le programme ET ses donnees (le zip extrait, lui, n'a pas de dossier « donnees » ; le projet IA locale, qui a le meme code, a un config.yaml)
-function Test-Installe($d) { (Test-Path -LiteralPath "$d\app\console_pc_app.py") -and (Test-Path -LiteralPath "$d\donnees") -and -not (Test-Path -LiteralPath "$d\config.yaml") }
+function Test-Installe($d) { ((Test-Path -LiteralPath "$d\app\console_pc_app.py") -or (Test-Path -LiteralPath "$d\ancienne\app\console_pc_app.py")) -and (Test-Path -LiteralPath "$d\donnees") -and -not (Test-Path -LiteralPath "$d\config.yaml") }
 # Le programme a toujours son propre sous-dossier : il n'est jamais melange a d'autres fichiers
 function Get-Cible($d) { if ((Test-Installe $d) -or (Split-Path $d -Leaf) -eq "Monitoring PC") { $d } else { Join-Path $d "Monitoring PC" } }
 # Pourquoi ce dossier ne convient pas (vide si tout va bien)
@@ -40,6 +40,11 @@ function Get-Probleme($d) {
         New-Item -ItemType Directory $essai | Out-Null; Remove-Item -LiteralPath $essai
     } catch { return "Windows reserve ce dossier aux administrateurs" }
 }
+function Start-Application([string]$plus) { Start-Process "$Dest\.venv\Scripts\pythonw.exe" -ArgumentList "`"$Dest\app\console_pc_app.py`"$plus" -WorkingDirectory $Dest }
+function Get-Application { Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" | Where-Object { $_.CommandLine -like "*$Dest\app\console_pc_app.py*" } }
+function Write-Resultat($etat, $detail) {            # lu par la page (maj_app.py)
+    if ($MiseAJour) { [IO.File]::WriteAllText("$Dest\donnees\console_pc_maj_app.json", (@{ etat = $etat; detail = $detail } | ConvertTo-Json), (New-Object Text.UTF8Encoding $false)) }
+}
 function Select-Dossier {
     Write-Host "  Ou installer Monitoring PC ?`n"
     Write-Host "    1 - Dossier habituel (conseille) : $habituel"
@@ -60,6 +65,7 @@ function Select-Dossier {
     }
 }
 
+$garde = $null; $relancer = $false
 try {
     if (-not [Environment]::Is64BitOperatingSystem -or [Environment]::OSVersion.Version.Build -lt 17763) { throw "il faut Windows 10 (1809) ou plus recent, en 64 bits" }
     if (-not (Test-Path (Join-Path $source "app\console_pc_app.py"))) { throw "fichiers manquants : extrais tout le zip dans un dossier, puis relance Installer.cmd" }
@@ -80,6 +86,7 @@ try {
     if ($actives.Count -gt $notres.Count -and -not $SansLancer) { throw "un autre Monitoring PC tourne deja sur ce PC : arrete-le d'abord" }
     if ($notres.Count) {
         Etape "Arret de Monitoring PC en cours"
+        $relancer = $true
         try { Invoke-RestMethod -Method Post "http://127.0.0.1:$port/api/pc/arreter" -Headers @{ "X-Console" = "1" } -TimeoutSec 10 | Out-Null } catch {}
         for ($i = 0; $i -lt 20 -and (Get-Process -Id $notres.ProcessId -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
         if (Get-Process -Id $notres.ProcessId -ErrorAction SilentlyContinue) { throw "Monitoring PC ne s'arrete pas : clic droit sur son icone pres de l'horloge, Arreter, puis recommence" }
@@ -87,6 +94,16 @@ try {
 
     Etape "Copie dans $Dest"
     New-Item -ItemType Directory -Force $Dest | Out-Null
+    if ($deja -and $source -ne $Dest) {
+        # L'ancienne version est gardee jusqu'a ce que la nouvelle marche. Un « ancienne » deja la : mise a jour coupee en route, c'est elle la bonne
+        $garde = Join-Path $Dest "ancienne"
+        if (-not (Test-Path "$garde\complet")) {
+            if (Test-Path $garde) { Remove-Item $garde -Recurse -Force }
+            New-Item -ItemType Directory $garde | Out-Null
+            foreach ($n in "app", "install", "requirements.txt", "Desinstaller.cmd") { Copy-Item (Join-Path $Dest $n) $garde -Recurse -Force }
+            New-Item -ItemType File "$garde\complet" | Out-Null
+        }
+    }
     if (-not $deja -and $Dest -notlike "$env:USERPROFILE\*") {
         # Hors de ton compte (D:\ par exemple), les autres comptes du PC pourraient modifier le programme : seuls toi, Windows et les administrateurs y ont acces
         $moi = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -127,7 +144,7 @@ try {
     Executer $uv @("pip", "install", "--quiet", "--python", (Join-Path $venv "Scripts\python.exe"), "--require-hashes", "--only-binary", ":all:", "-r", (Join-Path $Dest "requirements.txt")) "l'installation des bibliotheques"
     Executer (Join-Path $venv "Scripts\python.exe") @("-c", "import sys; sys.path.insert(0, sys.argv[1]); import console_pc_app", (Join-Path $Dest "app")) "la verification"
 
-    if (-not $SansRaccourcis) {
+    if (-not $SansRaccourcis -and -not $MiseAJour) {
         Etape "Raccourcis"
         & (Join-Path $Dest "install\console_pc_raccourcis.ps1") | Out-Null
         New-Item $cle -Force | Out-Null
@@ -135,11 +152,34 @@ try {
         foreach ($n in "NoModify", "NoRepair") { Set-ItemProperty $cle -Name $n -Value 1 -Type DWord }
     }
     if (-not $SansLancer) {
-        Start-Process (Join-Path $venv "Scripts\pythonw.exe") -ArgumentList "`"$(Join-Path $Dest 'app\console_pc_app.py')`" --ouvrir" -WorkingDirectory $Dest
+        Start-Application $(if (-not $MiseAJour) { " --ouvrir" })
+        if ($MiseAJour) {
+            $repond = $false
+            for ($i = 0; $i -lt 30 -and -not $repond; $i++) { Start-Sleep 2; try { $repond = [bool](Invoke-RestMethod "http://127.0.0.1:$port/api/pc/application" -TimeoutSec 5).version } catch {} }
+            if (-not $repond) { throw "la nouvelle version ne demarre pas" }
+        }
     }
+    Write-Resultat "ok" ""
+    if ($garde) { Remove-Item $garde -Recurse -Force -ErrorAction SilentlyContinue }
     Write-Host "`n  Monitoring PC $(if ($deja) { 'mis a jour' } else { 'installe' }). Il s'ouvre maintenant ; ensuite : icone « Monitoring PC » du Bureau.`n" -ForegroundColor Green
 }
 catch {
-    Write-Host "`n  Installation impossible : $($_.Exception.Message)`n" -ForegroundColor Red
+    $raison = $_.Exception.Message
+    if ($garde -and (Test-Path "$garde\complet")) {
+        Etape "Retour a l'ancienne version"
+        try {
+            Get-Application | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+            foreach ($n in "app", "install", "requirements.txt", "Desinstaller.cmd") {
+                if (Test-Path (Join-Path $Dest $n)) { Remove-Item (Join-Path $Dest $n) -Recurse -Force }
+                Copy-Item (Join-Path $garde $n) $Dest -Recurse -Force
+            }
+            # Sans « throw » : si les bibliotheques n'ont pas change, il n'y a rien a refaire et Internet peut manquer
+            if ($uv) { & $uv pip install --quiet --offline --python "$Dest\.venv\Scripts\python.exe" --require-hashes --only-binary ":all:" -r "$Dest\requirements.txt" }
+            Remove-Item $garde -Recurse -Force
+        } catch { $raison += " ; retour incomplet : $($_.Exception.Message)" }
+    }
+    try { Write-Resultat "echec" $raison } catch {}
+    if ($relancer -and -not $SansLancer -and -not (Get-Application)) { Start-Application }
+    Write-Host "`n  Installation impossible : $raison`n" -ForegroundColor Red
     exit 1
 }

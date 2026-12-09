@@ -27,7 +27,7 @@ try {
     if ((Test-Path $cle) -and (Get-ItemProperty $cle).InstallLocation -eq $Dest) { Remove-Item $cle -Recurse }
     Set-Location $env:TEMP
     # Seulement ce que l'installation a cree : un fichier range la par quelqu'un n'est jamais efface
-    foreach ($n in "app", "install", "donnees", "journaux", "outils", "python", ".venv", "requirements.txt", "Desinstaller.cmd") {
+    foreach ($n in "app", "install", "ancienne", "donnees", "journaux", "outils", "python", ".venv", "requirements.txt", "Desinstaller.cmd") {
         $f = Join-Path $Dest $n
         if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Recurse -Force }
     }

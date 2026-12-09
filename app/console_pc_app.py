@@ -33,6 +33,7 @@ from aiohttp import web
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config                                       # noqa: E402
 import console_pc                                   # noqa: E402
+import maj_app                                      # noqa: E402
 import supervision_pc as sup                        # noqa: E402
 
 PORT = 8095
@@ -143,6 +144,25 @@ def creer_app(arreter) -> web.Application:
         await asyncio.to_thread(os.startfile, url)
         return web.json_response({"ok": True})
 
+    async def get_application(requete):
+        return web.json_response(maj_app.etat() or {})
+
+    async def post_verifier(requete):
+        await maj_app.verifier()
+        return web.json_response(maj_app.etat() or {})
+
+    async def post_maj(requete):
+        if any(t.get("en_cours") for t in console_pc.TACHES.values()):
+            return web.json_response({"erreur": "Une recherche ou une installation est en cours : attends qu'elle finisse."}, status=409)
+        try:
+            await maj_app.installer()
+        except ValueError as err:
+            return web.json_response({"erreur": str(err)}, status=409)
+        return web.json_response({"ok": True})
+
+    app.router.add_get("/api/pc/application", get_application)
+    app.router.add_post("/api/pc/application/verifier", post_verifier)
+    app.router.add_post("/api/pc/application/maj", post_maj)
     app.router.add_post("/api/pc/ouvrir", post_ouvrir)
     app.router.add_get("/", accueil)
     app.router.add_get("/polices/{nom}", police)
@@ -196,6 +216,7 @@ async def principal(ouvrir: bool) -> None:
     await web.TCPSite(runner, "127.0.0.1", PORT).start()
     config.ecrire_atomique(sup.FICHIER_APP, json.dumps({"pid": os.getpid(), "port": PORT, "debut": time.strftime("%Y-%m-%d %H:%M")}))
     mesures = asyncio.create_task(console_pc.boucle_mesures(None))
+    nouveautes = asyncio.create_task(maj_app.boucle())
     prechauffe = asyncio.gather(console_pc.inventaire(), sup.lire_journal(console_pc._ps), return_exceptions=True)   # ~20 s : prêts avant l'ouverture de la page
     log.info("Monitoring PC démarré sur %s", URL)
     if ouvrir:
@@ -205,6 +226,7 @@ async def principal(ouvrir: bool) -> None:
     finally:
         log.info("Monitoring PC arrêté")
         mesures.cancel()
+        nouveautes.cancel()
         prechauffe.cancel()
         await asyncio.wait([mesures], timeout=15)                  # ventilateurs rendus au BIOS avant de quitter
         try:

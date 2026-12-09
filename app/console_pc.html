@@ -246,6 +246,7 @@
       <button class="danger" id="b-arreter" hidden title="Arrête la supervision et l'icône près de l'horloge">Arrêter Monitoring PC</button>
     </div>
   </header>
+  <div class="verre carte" id="maj-app" style="margin-bottom:14px" hidden></div>
   <nav id="onglets">
     <button data-page="apercu" class="actif">Vue d'ensemble</button>
     <button data-page="materiel">Matériel</button>
@@ -405,7 +406,7 @@ function rendreDirect(d) {
 }
 function rendreApercu() {
   const e = ETAT, s = e.score, inv = e.inventaire || {}, m = e.maj || {};
-  $("#sous-titre").textContent = [inv.machine?.nom, inv.systeme?.nom, inv.systeme?.build && "build " + inv.systeme.build].filter(Boolean).join(" · ");
+  $("#sous-titre").textContent = [inv.machine?.nom, inv.systeme?.nom, inv.systeme?.build && "build " + inv.systeme.build, ETAT.application_maj && "version " + ETAT.application_maj.version].filter(Boolean).join(" · ");
   $("#score-chiffre").textContent = s.score; $("#score-niveau").textContent = s.niveau; anneau(s.score);
   const sousScore = (nom, x) => `<div><span>${nom}</span><div class="barre"><span style="width:${x.score}%; background:${x.score >= 90 ? "var(--good)" : x.score >= 75 ? "var(--cyan)" : x.score >= 50 ? "var(--warn)" : "var(--bad)"}"></span></div><b>${x.score}</b></div>`;
   poser($("#sous-scores"), s.materiel ? sousScore("Matériel", s.materiel) + sousScore("Logiciel", s.logiciel) : "");
@@ -954,11 +955,38 @@ function rendreTaches() {
   $("#b-rechercher").disabled = !!t.recherche?.en_cours;
   return occupe || eleves.some(enAttente);
 }
-let suiviRapide = null, versionPage = null;
+let suiviRapide = null, versionPage = null, majApp = false;
+// ---- mise à jour de Monitoring PC lui-même
+function rendreMajApp() {
+  const a = ETAT.application_maj, d = a?.disponible, plusTard = lireMemoire("maj-app-plus-tard");
+  $("#maj-app").hidden = !d || plusTard === d.version;
+  if ($("#maj-app").hidden) return;
+  const rate = a.resultat?.etat === "echec";
+  poser($("#maj-app"), `<div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap"><div style="flex:1; min-width:220px"><b>Monitoring PC ${esc(d.version)} est disponible</b>
+    <p class="sous" style="margin:2px 0 0">Tu as la version ${esc(a.version)}. L'application s'arrête une minute, tes réglages sont gardés.</p>${rate ? `<p class="mauvais" style="margin:4px 0 0">La dernière mise à jour a échoué (${esc(a.resultat.detail)}). Ta version est intacte.</p>` : ""}</div>
+    <div style="display:flex; gap:8px"><button class="principal" id="b-maj-app">${rate ? "Réessayer" : "Mettre à jour"}</button><button id="b-maj-app-non">Plus tard</button></div></div>
+    ${d.nouveautes.length ? `<ul class="sous" style="margin:8px 0 0; padding-left:18px">${d.nouveautes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}`);
+  $("#b-maj-app-non").onclick = () => { try { localStorage.setItem("maj-app-plus-tard", d.version); } catch {} $("#maj-app").hidden = true; };
+  $("#b-maj-app").onclick = () => installerMajApp(d.version);
+}
+function lireMemoire(cle) { try { return localStorage.getItem(cle); } catch { return null; } }
+async function installerMajApp(version) {
+  const b = $("#b-maj-app"); b.disabled = $("#b-maj-app-non").disabled = true; b.textContent = "Téléchargement…"; majApp = true;
+  try { await poster("/api/pc/application/maj"); }
+  catch (e) { majApp = false; b.disabled = $("#b-maj-app-non").disabled = false; b.textContent = "Réessayer"; return toast("Erreur : " + e.message); }
+  poser($("#maj-app"), `<b>Mise à jour en cours…</b><p class="sous" style="margin:2px 0 0">Laisse cette fenêtre ouverte : elle se recharge toute seule, d'ici 1 à 2 minutes.</p>`);
+  for (const fin = Date.now() + 6 * 60000; Date.now() < fin;) {
+    await new Promise(r => setTimeout(r, 2000));
+    try { const a = await api("/api/pc/application"); if (a.version === version || a.resultat?.etat === "echec") return location.reload(); } catch {}      // application arrêtée : normal
+  }
+  poser($("#maj-app"), `<b>La mise à jour n'a pas répondu</b><p class="sous" style="margin:2px 0 0">Relance Monitoring PC avec son icône du Bureau.</p>`);
+}
 async function charger() {
+  if (majApp) return;
   try { ETAT = await api("/api/pc/etat"); } catch (e) { if (e.message !== "Connexion nécessaire") toast("Erreur : " + e.message); return; }
   if (versionPage && ETAT.page !== versionPage) return location.reload();      // la page a été mise à jour : la fenêtre ouverte ne garde pas l'ancienne
   versionPage = ETAT.page;
+  rendreMajApp();
   $("#pc-gere").hidden = !ETAT.inventaire?.machine?.gere;
   rendreApercu(); rendreDirect(ETAT.direct); rendreMateriel(); rendreCapteurs(); rendreMaj(); rendreSecurite(); rendreDemarrage(); rendrePage(); modeApplication();
   const occupe = rendreTaches();
@@ -967,9 +995,10 @@ async function charger() {
 }
 const suivre = () => setTimeout(charger, 600);
 $("#b-rechercher").addEventListener("click", async () => {
+  if (ETAT?.application_maj) poster("/api/pc/application/verifier").then(() => charger()).catch(() => {});
   try { await poster("/api/pc/rechercher"); toast("Recherche lancée (2 à 5 minutes)."); suivre(); } catch (e) { toast("Erreur : " + e.message); } });
 setInterval(async () => {
-  if (document.hidden || !ETAT || !["apercu", "capteurs", "materiel", "disques", "reseau", "programmes"].includes(page)) return;
+  if (document.hidden || majApp || !ETAT || !["apercu", "capteurs", "materiel", "disques", "reseau", "programmes"].includes(page)) return;
   try { const d = await api("/api/pc/direct"); ETAT.direct = d; rendreDirect(d); if (page === "capteurs") rendreCapteurs(); rendrePage(); } catch {}
 }, 3000);
 setInterval(() => { if (!document.hidden) charger(); }, 30000);
