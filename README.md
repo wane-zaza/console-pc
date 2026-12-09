@@ -79,7 +79,7 @@ Windows ne les donne pas seul. Dans **Capteurs**, clique sur **Activer les capte
 
 ## Mettre à jour ou désinstaller
 
-- **Mettre à jour** : l'application te prévient quand une nouvelle version existe. Clique sur **Mettre à jour**. Le dossier, tes réglages et ton historique sont gardés.
+- **Mettre à jour** : clique sur **Mettre à jour Monitoring PC**, en haut. L'application compare ta version avec celle d'ici, te montre ce qui change et te demande avant d'installer. Le dossier, tes réglages et ton historique sont gardés.
 - **Désinstaller** : Paramètres de Windows, **Applications installées**, **Monitoring PC**.
 
 ## Un souci ?

@@ -1,9 +1,6 @@
 {
-  "version": "1.2.0",
+  "version": "1.3.0",
   "nouveautes": [
-    "La chose à faire en premier est affichée en haut, et la note sépare l'urgent du confort",
-    "Alerte avant la panne d'un disque",
-    "Évolution de la note et bilan des 30 derniers jours",
-    "Bouton « Signaler un problème », sans données personnelles"
+    "Bouton « Mettre à jour Monitoring PC » : il cherche la dernière version et te demande avant d'installer"
   ]
 }

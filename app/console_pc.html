@@ -97,6 +97,8 @@
   #voile-rapport .verre { max-width: 720px; width: 100%; text-align: left; max-height: calc(100vh - 40px); overflow-y: auto; }
   #voile-rapport textarea { width: 100%; box-sizing: border-box; min-height: 240px; padding: 12px; border-radius: 12px; resize: vertical; background: var(--champ); color: var(--text); border: 1px solid var(--verre-bord); font: 12px/1.5 var(--mono); }
   #voile-rapport .actions, #voile-accueil .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  #voile-maj .verre { max-width: 480px; width: 100%; text-align: left; } #voile-maj .actions { display: flex; gap: 8px; margin-top: 16px; } #voile-maj li { margin: 5px 0; }
+  #b-maj-logiciel[hidden] { display: none; }
   #voile-accueil .verre { max-width: 520px; width: 100%; text-align: left; } #voile-accueil li { margin: 6px 0; }
   .volumes .ligne { display: block; border-top: 0; border-bottom: 1px solid rgba(255,255,255,.07); padding: 9px 0; }
   .volumes .ligne > div:first-child { display: flex; justify-content: space-between; gap: 10px; }
@@ -251,6 +253,7 @@
     <div class="titre"><b>Monitoring PC</b><span id="sous-titre">chargement…</span></div>
     <nav class="nav-site" id="nav-site" aria-label="Pages du site"></nav>
     <div class="actions">
+      <button id="b-maj-logiciel" class="maj-logiciel" hidden>Mettre à jour Monitoring PC</button>
       <button class="principal" id="b-rechercher">Rechercher les mises à jour</button>
       <button class="danger" id="b-arreter" hidden title="Arrête la supervision et l'icône près de l'horloge">Arrêter Monitoring PC</button>
     </div>
@@ -323,7 +326,7 @@
     <div class="verre carte" style="margin-top:18px"><h2>Seuils d'alerte</h2><p class="sous">Au-delà de ces valeurs (plusieurs mesures de suite), un incident s'ouvre et une notification Windows apparaît près de l'horloge.</p>
       <form class="seuils-form" id="form-seuils"></form>
       <div style="display:flex; gap:10px; margin-top:14px; flex-wrap:wrap"><button class="principal" id="b-seuils">Enregistrer les seuils</button><button id="b-seuils-defaut">Valeurs par défaut</button></div></div></section>
-  <section class="page" data-page="maj"><div id="maj"></div></section>
+  <section class="page" data-page="maj"><div class="verre carte" id="maj-logiciel" hidden></div><div id="maj"></div></section>
   <section class="page" data-page="securite"><div id="securite" style="display:grid; gap:18px"></div></section>
   <section class="page" data-page="nettoyage"><div id="nettoyage" style="display:grid; gap:18px"></div><div id="demarrage" style="margin-top:18px"></div></section>
   <div class="pied"><button class="petit" id="b-signaler">Signaler un problème</button></div>
@@ -337,6 +340,7 @@
   <p class="sous">Dis en une phrase ce qui ne va pas, relis, puis envoie ce texte à la personne qui t'a donné Monitoring PC. Ton nom, celui du PC et tes adresses ont été retirés ; vérifie quand même et efface ce que tu veux. <b>Rien n'est envoyé tout seul.</b></p>
   <textarea id="texte-rapport" aria-label="Rapport à relire" spellcheck="false"></textarea>
   <div class="actions"><button class="principal" id="b-copier-rapport">Copier le texte</button><a class="bouton" href="https://github.com/wane-zaza/monitoring-pc/issues/new" target="_blank" rel="noopener noreferrer" title="Visible par tout le monde ; il faut un compte GitHub">Ouvrir GitHub (public)</a><button id="b-fermer-rapport">Fermer</button></div></div></div>
+<div class="voile" id="voile-maj" role="dialog" aria-modal="true" aria-labelledby="titre-maj"><div class="verre" id="confirmer-maj"></div></div>
 <div class="voile" id="voile-accueil" role="dialog" aria-modal="true" aria-label="Bienvenue"><div class="verre" id="accueil"></div></div>
 <div class="voile" id="voile-connexion"><div class="verre"><h2 style="margin-top:0">Connexion nécessaire</h2>
   <p class="vide">Connecte-toi d'abord au panneau d'administration (compte avec la permission « Infrastructure »), puis recharge cette page.</p>
@@ -1042,7 +1046,7 @@ $("#b-copier-rapport").addEventListener("click", async () => {
   catch { $("#texte-rapport").select(); toast("Copie impossible : fais Ctrl + C."); }
 });
 $("#b-fermer-rapport").addEventListener("click", fermerRapport);
-document.addEventListener("keydown", e => { if (e.key === "Escape") { fermerRapport(); if ($("#voile-accueil").classList.contains("ouvert")) finirAccueil(); } });
+document.addEventListener("keydown", e => { if (e.key === "Escape") { fermerRapport(); fermerMaj(); if ($("#voile-accueil").classList.contains("ouvert")) finirAccueil(); } });
 // ---- accueil : trois écrans, une seule fois (première ouverture, avant toute recherche)
 let accueilVu = false;
 const ETAPES_ACCUEIL = [
@@ -1067,6 +1071,7 @@ function finirAccueil() { $("#voile-accueil").classList.remove("ouvert"); poster
 let suiviRapide = null, versionPage = null, majApp = false;
 // ---- mise à jour de Monitoring PC lui-même
 function rendreMajApp() {
+  rendreMajLogiciel();
   const a = ETAT.application_maj, d = a?.disponible, plusTard = lireMemoire("maj-app-plus-tard");
   $("#maj-app").hidden = !d || plusTard === d.version;
   if ($("#maj-app").hidden) return;
@@ -1078,6 +1083,38 @@ function rendreMajApp() {
   $("#b-maj-app-non").onclick = () => { try { localStorage.setItem("maj-app-plus-tard", d.version); } catch {} $("#maj-app").hidden = true; };
   $("#b-maj-app").onclick = () => installerMajApp(d.version);
 }
+// Bouton du haut et carte de l'onglet « Mises à jour » : compare avec GitHub, montre ce qui change, n'installe qu'après confirmation.
+function rendreMajLogiciel() {
+  const a = ETAT.application_maj, z = $("#maj-logiciel"), b = $("#b-maj-logiciel");
+  b.hidden = z.hidden = !a; if (!a) return;
+  if (!b.disabled) { b.textContent = a.disponible ? `Installer la version ${a.disponible.version}` : "Mettre à jour Monitoring PC"; b.classList.toggle("principal", !!a.disponible); }
+  b.title = `Monitoring PC, version ${a.version}`;
+  const bilan = a.projet ? "Ce Monitoring PC tourne depuis le projet IA locale, d'où partent les versions publiées : il n'est jamais remplacé." : a.disponible ? "Une version plus récente est disponible." : a.github ? "Tu as la dernière version." : "";
+  poser(z, `<h2>Monitoring PC</h2>${kv([["Installée", a.version], ["Sur GitHub", a.github || "pas encore vérifiée"], ["Vérifié le", a.verifie]])}
+    ${bilan ? `<p class="${a.disponible ? "moyen" : a.projet ? "sous" : "bon"}" style="margin:10px 0 0">${bilan}</p>` : ""}${a.erreur ? `<p class="mauvais" style="margin:10px 0 0">${esc(a.erreur)}</p>` : ""}
+    <button class="maj-logiciel ${a.disponible ? "principal" : ""}" style="margin-top:12px">${a.disponible ? `Installer la version ${esc(a.disponible.version)}` : "Chercher une nouvelle version"}</button>`);
+}
+const fermerMaj = () => $("#voile-maj").classList.remove("ouvert");
+document.addEventListener("click", async ev => {
+  const b = ev.target.closest(".maj-logiciel"); if (!b || b.disabled || majApp) return;
+  b.disabled = true; b.textContent = "Vérification…";
+  let a, err; try { a = await poster("/api/pc/application/verifier"); } catch (e) { err = e.message; }
+  b.disabled = false; $("#maj-logiciel")._html = "";
+  if (a) ETAT.application_maj = a;
+  rendreMajApp();
+  if (err || a.erreur) return toast(err ? "Erreur : " + err : a.erreur);
+  const d = a.disponible;
+  if (!d) return toast(a.projet ? `Version ${a.version} ici, ${a.github} sur GitHub. Ce Monitoring PC n'est jamais remplacé : c'est celui du projet.` : `Monitoring PC est à jour (version ${a.version}).`);
+  $("#confirmer-maj").innerHTML = `<h2 id="titre-maj" style="margin-top:0">Installer la version ${esc(d.version)} ?</h2><p class="sous">Elle remplace la version ${esc(a.version)}. L'application s'arrête une à deux minutes ; tes réglages et ton historique sont gardés. En cas d'échec, ta version actuelle revient.</p>
+    ${d.nouveautes.length ? `<div class="etiquette">Nouveautés</div><ul class="sous" style="padding-left:18px; margin:6px 0 0">${d.nouveautes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
+    <div class="actions"><button class="principal" id="b-confirmer-maj">Installer</button><button id="b-annuler-maj">Plus tard</button></div>`;
+  $("#b-annuler-maj").onclick = fermerMaj;
+  $("#b-confirmer-maj").onclick = () => {
+    fermerMaj(); try { localStorage.removeItem("maj-app-plus-tard"); } catch {}
+    rendreMajApp(); scrollTo({ top: 0 }); installerMajApp(d.version);
+  };
+  $("#voile-maj").classList.add("ouvert"); $("#b-confirmer-maj").focus();
+});
 function lireMemoire(cle) { try { return localStorage.getItem(cle); } catch { return null; } }
 async function installerMajApp(version) {
   const b = $("#b-maj-app"); b.disabled = $("#b-maj-app-non").disabled = true; b.textContent = "Téléchargement…"; majApp = true;

@@ -1,6 +1,7 @@
 """Monitoring PC installé seul : sa propre mise à jour depuis GitHub (rien ne s'installe sans un clic dans la page).
 
-- app/version.json (publié avec le programme) : version et nouveautés. Absent dans le projet IA locale : tout ce module est alors inactif.
+- app/version.json (publié avec le programme) : version et nouveautés. Absent dans le projet IA locale, d'où part la version publiée : on y compare
+  seulement (publication/version.json), sans jamais rien remplacer.
 - Recherche : le même fichier sur GitHub. Installation : zip de l'étiquette « vX.Y.Z », puis SON installer.ps1 -MiseAJour, qui arrête
   l'application, remplace le programme, vérifie qu'il démarre et remet l'ancienne version en cas d'échec."""
 from __future__ import annotations
@@ -13,6 +14,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 
@@ -22,10 +24,11 @@ import config
 
 DEPOT = "https://github.com/wane-zaza/monitoring-pc"
 FICHIER_VERSION = Path(__file__).resolve().parent / "version.json"
+FICHIER_PROJET = config.RACINE / "publication" / "version.json"
 DOSSIER = config.DOSSIER_DONNEES / "maj_app"
 RESULTAT = config.DOSSIER_DONNEES / "console_pc_maj_app.json"          # écrit par installer.ps1 -MiseAJour
 TAILLE_MAX = 60 * 1024 * 1024
-ETAT = {"disponible": None, "telechargement": False, "processus": None}
+ETAT = {"disponible": None, "verifie": None, "erreur": None, "telechargement": False, "processus": None}
 log = logging.getLogger("maj_app")
 
 
@@ -42,9 +45,14 @@ def lire_version(texte: str) -> dict | None:
 
 def installee() -> dict | None:
     try:
-        return lire_version(FICHIER_VERSION.read_text(encoding="utf-8"))
+        return lire_version((FICHIER_PROJET if projet() else FICHIER_VERSION).read_text(encoding="utf-8"))
     except OSError:
         return None
+
+
+def projet() -> bool:
+    """Lancé depuis le projet IA locale, et non depuis une version installée."""
+    return not FICHIER_VERSION.is_file()
 
 
 def plus_recente(a: str, b: str) -> bool:
@@ -60,7 +68,8 @@ def etat() -> dict | None:
         resultat = json.loads(RESULTAT.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         resultat = None
-    return {"version": ici["version"], "disponible": dispo if dispo and plus_recente(dispo["version"], ici["version"]) else None,
+    return {"version": ici["version"], "disponible": dispo if dispo and not projet() and plus_recente(dispo["version"], ici["version"]) else None,
+            "github": dispo and dispo["version"], "verifie": ETAT["verifie"], "erreur": ETAT["erreur"], "projet": projet(),
             "en_cours": ETAT["telechargement"] or bool(proc and proc.poll() is None), "resultat": resultat}
 
 
@@ -81,14 +90,18 @@ async def verifier() -> None:
     if not installee():
         return
     try:
-        ETAT["disponible"] = lire_version((await _telecharger(f"{DEPOT}/raw/main/app/version.json", 65536)).decode("utf-8")) or ETAT["disponible"]
-    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
+        trouvee = lire_version((await _telecharger(f"{DEPOT}/raw/main/app/version.json", 65536)).decode("utf-8"))
+        if not trouvee:
+            raise ValueError("version illisible")
+        ETAT.update(disponible=trouvee, verifie=time.strftime("%Y-%m-%d %H:%M"), erreur=None)
+    except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError) as err:
+        ETAT["erreur"] = "GitHub ne répond pas : vérifie ta connexion, puis réessaie."
         log.info("recherche d'une nouvelle version impossible (%s)", err)
 
 
 async def boucle() -> None:
     await asyncio.sleep(3)
-    while True:
+    while not projet():
         await verifier()
         await asyncio.sleep(6 * 3600)
 
