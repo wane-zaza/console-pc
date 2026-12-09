@@ -89,6 +89,15 @@
   /* Cartes à tableau ou longue liste : deux colonnes de la grille dès qu'il y a la place (sinon cellules écrasées). */
   @media (min-width: 760px) { .carte.large { grid-column: span 2; } }
   .volumes { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 26px; }
+  #priorite .etiquette { color: var(--text); } #priorite { border-left: 4px solid var(--good); } #priorite.urgent { border-left-color: var(--bad); } #priorite.important { border-left-color: var(--warn); }
+  #priorite .sol { margin: 10px 0 0; padding-left: 20px; } #priorite .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; justify-content: flex-start; }
+  .groupe { margin: 14px 0 2px; } .groupe:first-child { margin-top: 0; }
+  .bilan-grille { display: grid; gap: 22px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .pied { margin: 26px 0 8px; text-align: center; }
+  #voile-rapport .verre { max-width: 720px; width: 100%; text-align: left; max-height: calc(100vh - 40px); overflow-y: auto; }
+  #voile-rapport textarea { width: 100%; box-sizing: border-box; min-height: 240px; padding: 12px; border-radius: 12px; resize: vertical; background: var(--champ); color: var(--text); border: 1px solid var(--verre-bord); font: 12px/1.5 var(--mono); }
+  #voile-rapport .actions, #voile-accueil .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  #voile-accueil .verre { max-width: 520px; width: 100%; text-align: left; } #voile-accueil li { margin: 6px 0; }
   .volumes .ligne { display: block; border-top: 0; border-bottom: 1px solid rgba(255,255,255,.07); padding: 9px 0; }
   .volumes .ligne > div:first-child { display: flex; justify-content: space-between; gap: 10px; }
   .carte h2 { margin: 0 0 4px; font-size: 15.5px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
@@ -264,6 +273,7 @@
   <div id="mini-console" hidden></div>
 
   <section class="page actif" data-page="apercu">
+    <div class="verre carte" id="priorite" hidden></div>
     <div class="heros">
       <div class="verre score" id="carte-score" role="button" tabindex="0" title="Voir le détail du score" aria-haspopup="dialog">
         <div class="etiquette">Score global du PC</div>
@@ -285,6 +295,7 @@
       <div class="verre carte"><h2>Pour gagner des points</h2><p class="sous">Ce qui fait baisser le score, du plus important au moins important.</p><div id="pertes"></div></div>
       <div class="verre carte"><h2>En ce moment</h2><p class="sous">Réseau, disque et programmes qui consomment le plus.</p><div id="en-direct"></div></div>
     </div>
+    <div class="verre carte" id="bilan" hidden></div>
   </section>
 
   <section class="page" data-page="materiel"><div class="verre carte" id="sante-materiel" style="margin-bottom:18px"></div><div class="grille" id="materiel"></div>
@@ -315,11 +326,18 @@
   <section class="page" data-page="maj"><div id="maj"></div></section>
   <section class="page" data-page="securite"><div id="securite" style="display:grid; gap:18px"></div></section>
   <section class="page" data-page="nettoyage"><div id="nettoyage" style="display:grid; gap:18px"></div><div id="demarrage" style="margin-top:18px"></div></section>
+  <div class="pied"><button class="petit" id="b-signaler">Signaler un problème</button></div>
 </div>
 <div id="toast"></div>
 <div class="voile" id="voile-score" role="dialog" aria-modal="true" aria-labelledby="titre-score"><div class="verre">
   <div style="display:flex; justify-content:space-between; align-items:center; gap:12px"><h2 id="titre-score" style="margin:0">D'où vient le score</h2><button class="petit" id="fermer-score" aria-label="Fermer">Fermer</button></div>
   <div id="detail-score"></div></div></div>
+<div class="voile" id="voile-rapport" role="dialog" aria-modal="true" aria-labelledby="titre-rapport"><div class="verre">
+  <h2 id="titre-rapport" style="margin-top:0">Signaler un problème</h2>
+  <p class="sous">Dis en une phrase ce qui ne va pas, relis, puis envoie ce texte à la personne qui t'a donné Monitoring PC. Ton nom, celui du PC et tes adresses ont été retirés ; vérifie quand même et efface ce que tu veux. <b>Rien n'est envoyé tout seul.</b></p>
+  <textarea id="texte-rapport" aria-label="Rapport à relire" spellcheck="false"></textarea>
+  <div class="actions"><button class="principal" id="b-copier-rapport">Copier le texte</button><a class="bouton" href="https://github.com/wane-zaza/monitoring-pc/issues/new" target="_blank" rel="noopener noreferrer" title="Visible par tout le monde ; il faut un compte GitHub">Ouvrir GitHub (public)</a><button id="b-fermer-rapport">Fermer</button></div></div></div>
+<div class="voile" id="voile-accueil" role="dialog" aria-modal="true" aria-label="Bienvenue"><div class="verre" id="accueil"></div></div>
 <div class="voile" id="voile-connexion"><div class="verre"><h2 style="margin-top:0">Connexion nécessaire</h2>
   <p class="vide">Connecte-toi d'abord au panneau d'administration (compte avec la permission « Infrastructure »), puis recharge cette page.</p>
   <a class="bouton" id="lien-connexion" href="./">Ouvrir le panneau</a></div></div>
@@ -404,17 +422,30 @@ function rendreDirect(d) {
     <div class="etiquette" style="margin:14px 0 4px">Plus gros consommateurs de mémoire</div>
     ${(d.top_ram || []).map(p => `<div class="ligne"><div class="texte">${esc(p.nom)}</div><span class="mono">${go(p.ram_mo / 1024)} Go</span></div>`).join("")}`;
 }
+const URGENCES = { urgent: "Urgent", important: "Important", confort: "Simple confort" }, POINT_URGENCE = { urgent: "mauvais", important: "moyen", confort: "info" };
+// Une seule action à la fois, en haut de la page : la première des pertes (le serveur les trie par urgence).
+function rendrePriorite(s) {
+  const p = s.pertes.find(x => x.urgence !== "confort"), z = $("#priorite");
+  z.hidden = false; z.className = "verre carte " + (p ? p.urgence : "");
+  if (!p) return poser(z, `<b class="bon">Rien d'urgent</b><p class="sous" style="margin:4px 0 0">Ton PC va bien.${s.pertes.length ? " Le reste de la liste, c'est du confort." : ""}</p>`);
+  const sol = p.solution || {}, etapes = sol.etapes || [];
+  poser(z, `<div class="etiquette">${p.urgence === "urgent" ? `<span class="mauvais">Urgent</span> · à faire maintenant` : "À faire en premier"}</div><b style="display:block; margin-top:6px">${esc(p.texte)}</b>
+    ${etapes.length ? `<ol class="sous sol">${etapes.slice(0, 3).map(x => `<li>${esc(x.replace(/^\d+\.\s*/, ""))}</li>`).join("")}</ol>` : ""}
+    <div class="actions">${(sol.boutons || []).slice(0, 1).map(b => boutonAction(b).replace('class="petit', 'class="principal petit')).join("") || (NOMS_ONGLETS[p.onglet] ? `<button class="petit" data-aller="${esc(p.onglet)}">Ouvrir « ${esc(NOMS_ONGLETS[p.onglet])} »</button>` : "")}</div>`);
+}
 function rendreApercu() {
   const e = ETAT, s = e.score, inv = e.inventaire || {}, m = e.maj || {};
   $("#sous-titre").textContent = [inv.machine?.nom, inv.systeme?.nom, inv.systeme?.build && "build " + inv.systeme.build, ETAT.application_maj && "version " + ETAT.application_maj.version].filter(Boolean).join(" · ");
   $("#score-chiffre").textContent = s.score; $("#score-niveau").textContent = s.niveau; anneau(s.score);
   const sousScore = (nom, x) => `<div><span>${nom}</span><div class="barre"><span style="width:${x.score}%; background:${x.score >= 90 ? "var(--good)" : x.score >= 75 ? "var(--cyan)" : x.score >= 50 ? "var(--warn)" : "var(--bad)"}"></span></div><b>${x.score}</b></div>`;
   poser($("#sous-scores"), s.materiel ? sousScore("Matériel", s.materiel) + sousScore("Logiciel", s.logiciel) : "");
-  const nbJ = (e.journal?.categories || []).filter(g => g.materiel).reduce((t, g) => t + g.nombre, 0), nbO = (e.ouverts || []).length;
+  const nbJ = (e.journal?.categories || []).filter(g => g.materiel).reduce((t, g) => t + (g.nouveaux ?? g.nombre), 0), nbO = (e.ouverts || []).length;
   $("#nb-journal").hidden = !nbJ; $("#nb-journal").textContent = nbJ;
   $("#nb-incidents").hidden = !nbO; $("#nb-incidents").textContent = nbO;
   $("#score-maj").textContent = m.date ? "Mises à jour vérifiées le " + m.date : "Aucune recherche de mises à jour encore faite";
-  poser($("#pertes"), s.pertes.length ? s.pertes.map(p => `<div class="perte"><div class="ligne"><span class="point ${p.categorie === "sécurité" ? "mauvais" : p.categorie === "matériel" ? "moyen" : "info"}"></span>
+  rendrePriorite(s);
+  const groupe = (p, i) => i && s.pertes[i - 1].urgence === p.urgence ? "" : `<div class="etiquette groupe">${URGENCES[p.urgence] || ""}</div>`;
+  poser($("#pertes"), s.pertes.length ? s.pertes.map((p, i) => `${groupe(p, i)}<div class="perte"><div class="ligne"><span class="point ${POINT_URGENCE[p.urgence] || "info"}"></span>
     <div class="texte">${esc(p.texte)}<small>${esc(p.categorie)}</small></div><span class="points">−${p.points}</span></div>${solution(p.solution, "perte:" + (p.cle || p.texte))}</div>`).join("") : `<p class="vide">Rien à améliorer : tout est au vert.</p>`);
   const nbLog = (m.logiciels || []).length, nbWu = (m.windows || []).length, failles = new Set((m.failles || []).map(f => f.logiciel)).size;
   const su = (cle, n) => !m.date || m.erreurs?.[cle] ? "–" : n;      // jamais « 0 » sans avoir cherché
@@ -432,7 +463,7 @@ function detailScore() {
   const s = ETAT?.score; if (!s) return;
   const perdu = s.pertes.reduce((t, p) => t + p.points, 0);
   const criteres = [...(s.criteres || [])].sort((a, b) => b.perdu - a.perdu);  // problèmes d'abord, du plus coûteux au moins coûteux
-  $("#detail-score").innerHTML = `<div class="detail-total"><b>${s.score}</b><span class="vide">score global = moyenne de matériel (${s.materiel?.score}) et logiciel (${s.logiciel?.score}) · niveau ${esc(s.niveau)}</span></div>
+  $("#detail-score").innerHTML = `<div class="detail-total"><b>${s.score}</b><span class="vide">score global = moyenne de matériel (${s.materiel?.score}) et logiciel (${s.logiciel?.score})${s.plafond ? `, limitée à ${s.plafond} tant qu'un problème urgent n'est pas réglé` : ""} · niveau ${esc(s.niveau)}</span></div>
     <p class="sous">Chaque score part de 100 ; chaque problème trouvé retire des points (${perdu} au total). Matériel : températures, disques, erreurs matérielles. Logiciel : sécurité, mises à jour, plantages, place, réseau. Corrige d'abord les plus gros.</p>
     ${criteres.map(c => { const lignes = s.pertes.filter(p => p.critere === c.nom);
       return `<div class="critere">${c.perdu ? `<span class="point ${lignes.some(p => p.categorie === "sécurité") ? "mauvais" : "moyen"}" style="margin-top:6px"></span>` : `<span class="ok">✓</span>`}
@@ -475,7 +506,7 @@ function rendreMateriel() {
     carte("Mémoire", `<div class="tableau"><table><thead><tr><th>Emplacement</th><th>Go</th><th>MHz</th><th>Référence</th></tr></thead><tbody>${(i.ram || []).map(r =>
       `<tr><td>${esc(r.emplacement)}</td><td class="mono">${esc(r.go)}</td><td class="mono">${esc(r.mhz)}</td><td>${esc(r.fabricant)} ${esc(r.reference)}</td></tr>`).join("")}</tbody></table></div>`, i.ram_totale_go + " Go au total", "large"),
     carte("Disques", `<div class="tableau"><table><thead><tr><th>Disque</th><th>Type</th><th>Go</th><th>Santé</th>${lhm.length ? "<th>Capteurs</th>" : ""}</tr></thead><tbody>${(i.disques || []).map(d =>
-      `<tr><td>${esc(d.nom)}</td><td class="court">${esc(d.type)} · ${esc(d.bus)}</td><td class="mono">${esc(d.go)}</td><td class="court ${d.sante === "Healthy" ? "bon" : "mauvais"}">${d.sante === "Healthy" ? "bonne" : esc(d.sante)}</td>${lhm.length ? `<td class="mono">${esc(santeDisque(d))}</td>` : ""}</tr>`).join("")}</tbody></table></div>`, lhm.length ? "" : "Température et usure : non fournies par les capteurs pour ces disques.", "large"),
+      `<tr><td>${esc(d.nom)}</td><td class="court">${esc(d.type)} · ${esc(d.bus)}</td><td class="mono">${esc(d.go)}</td><td class="court">${santeDuDisque(d)}</td>${lhm.length ? `<td class="mono">${esc(santeDisque(d))}</td>` : ""}</tr>`).join("")}</tbody></table></div>`, lhm.length ? "" : "Température et usure : non fournies par les capteurs pour ces disques.", "large"),
     carte("Lecteurs", `<div class="volumes">${(i.volumes || []).map(v => `<div class="ligne"><div><b>${esc(v.lecteur)}</b><span class="mono">${go(v.libre_go)} Go libres / ${v.total_go} Go</span></div>
       <div class="barre" style="margin-top:6px"><span class="${v.pct >= 90 ? "plein" : ""}" style="width:${v.pct}%"></span></div></div>`).join("")}</div>`, "", "large"),
     carte("Écrans & réseau", kv([...(i.ecrans || []).map((e, n) => ["Écran " + (n + 1), e.nom + (e.annee ? " (" + e.annee + ")" : "")]), ...(i.reseau || []).map(r => ["Réseau", r.nom + " · " + r.vitesse])]), "", "large"),
@@ -505,6 +536,7 @@ document.addEventListener("click", async ev => {
     const r = a === "chercher" ? await poster("/api/pc/rechercher") : a === "installer" ? await poster("/api/pc/installer", { type: "pilotes", ids: [nom] }) : await poster("/api/pc/acquitter", { genre, nom, oui: a === "acquitter" });
     toast(r.message || "Recherche lancée (1 à 3 min).");
     if (a === "chercher" || a === "installer") suivre(); else await charger();
+    rendreBouton(b);
   } catch (e) { toast("Erreur : " + e.message); b.disabled = false; }
 });
 
@@ -598,13 +630,15 @@ function rendreCapteurs() {
 }
 
 // ---- mises à jour
+// La page ne redessine que ce qui change : un bouton grisé par un clic doit donc être rendu, même si rien n'a changé (fenêtre Windows refusée…).
+const rendreBouton = b => setTimeout(() => { b.disabled = false; }, 4000);
 async function installer(corps, bouton, confirmer) {
   if (confirmer && bouton.dataset.ok !== "1") {
     bouton.dataset.ok = "1"; const avant = bouton.textContent; bouton.textContent = confirmer;
     setTimeout(() => { bouton.dataset.ok = ""; bouton.textContent = avant; }, 5000); return;
   }
   bouton.disabled = true;
-  try { const r = await poster("/api/pc/installer", corps); toast(r.message || "Lancé."); suivre(); }
+  try { const r = await poster("/api/pc/installer", corps); toast(r.message || "Lancé."); suivre(); rendreBouton(bouton); }
   catch (e) { toast("Erreur : " + e.message); bouton.disabled = false; }
 }
 // failles regroupées : une ligne par logiciel avec toutes ses CVE (l'action est la même pour toutes)
@@ -618,17 +652,20 @@ function parLogiciel(failles) {
 }
 function rendreMaj() {
   const m = ETAT.maj;
-  if (!m) { $("#maj").innerHTML = carte("Aucune recherche encore faite", `<p class="vide">Clique « Rechercher les mises à jour » en haut : logiciels (winget), Windows Update, pilote NVIDIA, BIOS et failles connues. Compte 2 à 5 minutes.</p>`); return; }
+  if (!m) { poser($("#maj"), carte("Aucune recherche encore faite", `<p class="vide">Clique « Rechercher les mises à jour » en haut : logiciels (winget), Windows Update, pilote NVIDIA, BIOS et failles connues. Compte 2 à 5 minutes.</p>`)); return; }
   const err = Object.entries(m.erreurs || {});
   const failles = parLogiciel(m.failles);
   const log = m.logiciels || [], wu = m.windows || [], nv = m.nvidia, bi = m.bios;
   const hors = log.filter(p => !p.sensible).length, ignores = m.ignores || [];
   const rates = Object.fromEntries((ETAT.taches?.installation?.etapes || []).map(x => [x.etape, x.ok ? "" : x.detail]));
-  $("#maj").innerHTML = `<div style="display:grid; gap:18px">
+  const inst = ETAT.taches?.installation?.en_cours ? ETAT.taches.installation : {};
+  const boutonMaj = (id, sensible) => { const actif = inst.actifs?.includes(id), attend = inst.file?.includes(id);
+    return `<button class="petit" data-id="${esc(id)}"${sensible ? ' data-sensible="1"' : ""}${actif || attend ? " disabled" : ""}>${actif ? "En cours…" : attend ? "En attente" : "Mettre à jour"}</button>`; };
+  poser($("#maj"), `<div style="display:grid; gap:18px">
     ${failles.length ? `<div class="verre carte alerte"><h2 class="mauvais">Failles activement exploitées sur ton PC</h2><p class="sous">Catalogue CISA des failles exploitées (2 dernières années). Ta version n'est pas forcément touchée : la mise à jour est la correction.</p>
       ${failles.map(g => `<div class="ligne"><span class="point ${g.action ? "mauvais" : "moyen"}"></span><div class="texte"><b>${esc(g.logiciel)}</b> ${esc(g.version)}${g.disponible ? ` → <span class="bon">${esc(g.disponible)}</span>` : ""}
           <small>${g.cves.map(c => `<span title="${esc(c.nom + " (ajoutée le " + c.ajoutee + ")")}">${esc(c.cve)}</span>`).join(", ")}${g.conseil ? " — " + esc(g.conseil) : ""}${g.sensible ? ` — ⚠ ${esc(g.sensible)}` : ""}</small></div>
-        ${g.action === "winget" ? `<button class="petit" data-id="${esc(g.id_winget)}"${g.sensible ? " data-sensible=\"1\"" : ""}>Mettre à jour</button>`
+        ${g.action === "winget" ? boutonMaj(g.id_winget, g.sensible)
           : g.action === "office" ? `<button class="petit" data-office="1">Mettre à jour Office</button>`
           : `<span class="badge info">${g.maj_disponible ? "mise à jour dispo" : "rien à installer"}</span>${g.maj_disponible ? "" : ` <button class="petit" data-pil="acquitter" data-genre="faille" data-nom="${esc(g.logiciel)}">Acquitter</button>`}`}</div>`).join("")}</div>` : ""}
     ${(m.failles_acquittees || []).length ? carte("Failles acquittées", parLogiciel(m.failles_acquittees).map(g => `<div class="ligne"><span class="point info"></span><div class="texte">${esc(g.logiciel)} ${esc(g.version)}<small>${g.cves.map(c => esc(c.cve)).join(", ")}</small></div><button class="petit" data-pil="annuler" data-genre="faille" data-nom="${esc(g.logiciel)}">Annuler</button></div>`).join(""), "Aucune version plus récente n'existait. Elles reviennent dès que la version change, qu'une nouvelle faille sort ou qu'un correctif paraît.") : ""}
@@ -637,7 +674,7 @@ function rendreMaj() {
       ${hors ? `<button class="principal" id="b-tout">Tout mettre à jour (${hors})</button>` : ""}</div>
       ${log.length ? `<div class="tableau"><table><thead><tr><th>Logiciel</th><th>Installé</th><th>Disponible</th><th></th></tr></thead><tbody>${log.map(p =>
         `<tr><td>${esc(p.nom)}${p.sensible ? `<br><small class="moyen">⚠ à faire seul : ${esc(p.sensible)}</small>` : ""}${rates[p.id] ? `<br><small class="moyen">Échec : ${esc(rates[p.id])}</small>` : ""}</td><td class="mono">${esc(p.version)}</td><td class="mono bon">${esc(p.disponible)}</td>
-        <td><button class="petit" data-id="${esc(p.id)}"${p.sensible ? " data-sensible=\"1\"" : ""}>Mettre à jour</button> <button class="petit" data-ignorer="${esc(p.id)}" title="Déjà à jour ou fausse alerte : ne plus proposer cette version">Ignorer</button></td></tr>`).join("")}</tbody></table></div>` : m.erreurs?.logiciels ? `<p class="moyen">Recherche impossible : ${esc(m.erreurs.logiciels)}</p>` : `<p class="vide bon">Tous les logiciels suivis par winget sont à jour.</p>`}
+        <td>${boutonMaj(p.id, p.sensible)} <button class="petit" data-ignorer="${esc(p.id)}" title="Déjà à jour ou fausse alerte : ne plus proposer cette version">Ignorer</button></td></tr>`).join("")}</tbody></table></div>` : m.erreurs?.logiciels ? `<p class="moyen">Recherche impossible : ${esc(m.erreurs.logiciels)}</p>` : `<p class="vide bon">Tous les logiciels suivis par winget sont à jour.</p>`}
       ${ignores.length ? `<p class="sous" style="margin:14px 0 4px">Ignorées (reviennent à la prochaine version)</p>${ignores.map(p => `<div class="ligne"><span class="point info"></span><div class="texte">${esc(p.nom)}<small>${esc(p.version)} → ${esc(p.disponible)}</small></div><button class="petit" data-retablir="${esc(p.id)}">Rétablir</button></div>`).join("")}` : ""}</div>
     <div class="grille">
       <div class="verre carte"><h2>Windows Update (${wu.length})</h2>
@@ -651,14 +688,12 @@ function rendreMaj() {
       ${!ETAT.ia_locale ? "" : `<div class="verre carte"><h2>IA locale (Docker, n8n, agents)</h2><p class="sous">Ollama, Open WebUI, SearXNG, n8n, agents et bibliothèques Python : la grande mise à jour du panneau s'en charge, avec sauvegarde et retour automatique.</p>
         <a class="bouton" href="${esc((BASE || "") + "/administration#ressources")}">Ouvrir Ressources</a></div>`}
     </div>
-    ${err.length ? carte("Sources injoignables", err.map(([k, v]) => `<div class="ligne"><span class="point moyen"></span><div class="texte">${esc(k)}<small>${esc(v)}</small></div></div>`).join("")) : ""}</div>`;
+    ${err.length ? carte("Sources injoignables", err.map(([k, v]) => `<div class="ligne"><span class="point moyen"></span><div class="texte">${esc(k)}<small>${esc(v)}</small></div></div>`).join("")) : ""}</div>`);
   const bt = $("#b-tout"); if (bt) bt.onclick = () => installer({ type: "winget", ids: "tout" }, bt, `Confirmer : ${hors} logiciel(s), 3 à la fois`);
-  const inst = ETAT.taches?.installation;
-  if (inst?.en_cours) document.querySelectorAll("[data-id]").forEach(b => { const actif = inst.actifs?.includes(b.dataset.id); if (actif || inst.file?.includes(b.dataset.id)) { b.disabled = true; b.textContent = actif ? "En cours…" : "En attente"; } });
   document.querySelectorAll("[data-id]").forEach(b => b.onclick = () => installer({ type: "winget", ids: [b.dataset.id] }, b, b.dataset.sensible ? "Sûr ? Re-cliquer" : null));
   document.querySelectorAll("[data-ignorer],[data-retablir]").forEach(b => b.onclick = async () => {
     b.disabled = true;
-    try { toast((await poster("/api/pc/maj/ignorer", { id: b.dataset.ignorer || b.dataset.retablir, ignorer: !!b.dataset.ignorer })).message); await charger(); }
+    try { toast((await poster("/api/pc/maj/ignorer", { id: b.dataset.ignorer || b.dataset.retablir, ignorer: !!b.dataset.ignorer })).message); await charger(); rendreBouton(b); }
     catch (e) { toast("Erreur : " + e.message); b.disabled = false; }
   });
   document.querySelectorAll("[data-office]").forEach(b => b.onclick = () => installer({ type: "office" }, b, "Confirmer (Office se met à jour en arrière-plan)"));
@@ -719,6 +754,16 @@ function rendreSanteMateriel() {
     : "Températures de la carte mère, des disques et ventilateurs : active les capteurs (onglet Capteurs & historique)."}</p>
     ${lignes.map(([n, det, v]) => `<div class="ligne"><div class="texte">${esc(n)}${det ? `<small>${esc(det)}</small>` : ""}</div>${v}</div>`).join("")}`);
 }
+// Santé d'un disque : avis du serveur (journal Windows + compteurs d'usure), pas seulement ce que dit Windows.
+function santeDuDisque(d) {
+  const a = ETAT.score.avis_disques?.[d.id] || {}, [classe, nom] = { ok: ["bon", "bonne"], surveiller: ["moyen", "à surveiller"], critique: ["mauvais", "à remplacer"] }[a.niveau] || ["", "bonne selon Windows"];
+  return `<span class="${classe}">${nom}</span>${a.raisons?.length ? `<br><small class="vide">${esc(a.raisons.join(", "))}</small>` : ""}${a.heures ? `<br><small class="vide">allumé ${Math.round(a.heures / 24)} jours au total</small>` : ""}`;
+}
+function carteUsure() {
+  const m = ETAT.smart || {};
+  return carte("Voir venir une panne", `<p class="sous">Windows dit souvent « tout va bien » jusqu'à la panne. Chaque disque compte lui-même son usure : Monitoring PC peut la lire, sans rien modifier. Les disques externes ne la donnent pas toujours.</p>
+    <div class="ligne"><span class="point ${m.a_relire ? "moyen" : "bon"}"></span><div class="texte">${m.date ? "Dernière lecture le " + esc(m.date) : "Jamais lue sur ce PC"}</div>${boutonAction({ libelle: m.date ? "Relire l'usure" : "Lire l'usure des disques", type: "installer", corps: { type: "disques" }, uac: true })}</div>`);
+}
 function rendreDisques() {
   const i = ETAT.inventaire || {}, act = ETAT.direct.activite_disques || {}, lhm = (ETAT.direct.capteurs || {}).disques || [], s = S();
   const capteur = d => lhm.find(x => x.nom && d.nom && (x.nom.includes(d.nom) || d.nom.includes(x.nom))) || {};
@@ -727,15 +772,16 @@ function rendreDisques() {
       <div class="barre" style="margin-top:6px"><span class="${v.pct >= s.disque_plein_pct ? "plein" : ""}" style="width:${v.pct}%"></span></div></div>`).join("")}</div>`, `Alerte au-delà de ${s.disque_plein_pct} % (réglable).`)
     + carte("Disques physiques", `<div class="tableau"><table><thead><tr><th>Disque</th><th>Type</th><th>Santé</th><th>Temp.</th><th>Vie</th><th>Lecture</th><th>Écriture</th><th>Occupé</th></tr></thead><tbody>${(i.disques || []).map(d => {
       const a = act["PhysicalDrive" + d.id] || {}, c = capteur(d);
-      return `<tr><td>${esc(d.nom)}<br><small class="vide">${esc(d.go)} Go</small></td><td class="court">${esc(d.type)} · ${esc(d.bus)}</td><td class="court ${d.sante === "Healthy" ? "bon" : "mauvais"}">${d.sante === "Healthy" ? "bonne" : esc(d.sante)}</td>
+      return `<tr><td>${esc(d.nom)}<br><small class="vide">${esc(d.go)} Go</small></td><td class="court">${esc(d.type)} · ${esc(d.bus)}</td><td>${santeDuDisque(d)}</td>
         <td>${etatLigne(c.temp_c, s.disque_c, "°C")}</td><td class="mono ${c.vie_pct != null && c.vie_pct < s.ssd_vie_pct ? "mauvais" : ""}">${c.vie_pct != null ? Math.round(c.vie_pct) + " %" : "—"}</td>
         <td class="mono">${go(a.lu)} Mo/s</td><td class="mono">${go(a.ecrit)} Mo/s</td><td class="mono">${a.occupe_pct != null ? a.occupe_pct + " %" : "—"}</td></tr>`; }).join("")}</tbody></table></div>`,
-      "Santé selon Windows ; température et usure selon les capteurs (si activés) ; activité mesurée toutes les 3 s.")
+      "Santé : compteurs d'usure du disque et erreurs des 7 derniers jours ; température et vie selon les capteurs (si activés) ; activité mesurée toutes les 3 s.")
+    + carteUsure()
     + carte("Erreurs disque (journal Windows, 7 jours)", journalCategorie("disque")));
 }
 function journalCategorie(cat) {
   const g = (ETAT.journal?.categories || []).find(x => x.categorie === cat);
-  return g ? `<p class="moyen">${g.nombre} événement(s), dernier le ${esc(g.dernier)}.</p><p class="sous">${esc(g.conseil)}</p>` : `<p class="vide bon">Aucune en 7 jours.</p>`;
+  return g ? `<p class="${g.nouveaux === 0 ? "vide" : "moyen"}">${g.nombre} événement(s), dernier le ${esc(g.dernier)}${g.nouveaux === 0 ? `. Marqué comme traité le ${esc(g.traite_le)}` : ""}.</p><p class="sous">${esc(g.conseil)}</p>` : `<p class="vide bon">Aucune en 7 jours.</p>`;
 }
 function rendreReseau() {
   const d = ETAT.direct, n = d.internet || {}, r = ETAT.reseau || {}, s = S(), h = n.historique || [];
@@ -820,7 +866,7 @@ document.addEventListener("click", async e => {
   const appel = { installer: () => poster("/api/pc/installer", b.corps), rechercher: () => poster("/api/pc/rechercher"), traiter: () => poster("/api/pc/traiter", { categorie: b.cle }),
     corriger: () => poster("/api/pc/securite/corriger", { ids: b.ids }), vider_temp: () => poster("/api/pc/nettoyage/temp"), ventilation: () => poster("/api/pc/ventilation", { mode: b.mode }),
     demarrage: () => poster("/api/pc/demarrage", { id: b.id, actif: b.actif }), traces: () => poster("/api/pc/demarrage/traces"), analyser: () => poster("/api/pc/securite/analyser") }[b.type];
-  try { const r = await appel(); toast(r.message || "Fait."); suivre(); }
+  try { const r = await appel(); toast(r.message || "Fait."); suivre(); rendreBouton(x); }
   catch (err) { toast("Erreur : " + err.message); x.disabled = false; }
 });
 function rendreAnalyse() {
@@ -847,7 +893,7 @@ document.addEventListener("click", async e => {
   const ids = [...document.querySelectorAll(".choix-correction:checked")].map(x => x.value);
   if (b.dataset.ok !== "1") { b.dataset.ok = "1"; b.textContent = `Confirmer ${ids.length} correction(s) (fenêtre Windows)`; setTimeout(() => { b.dataset.ok = ""; b.textContent = `Appliquer la sélection (${ids.length})`; }, 5000); return; }
   b.disabled = true;
-  try { const r = await poster("/api/pc/securite/corriger", { ids }); toast(r.message); suivre(); } catch (err) { toast("Erreur : " + err.message); b.disabled = false; }
+  try { const r = await poster("/api/pc/securite/corriger", { ids }); toast(r.message); suivre(); rendreBouton(b); } catch (err) { toast("Erreur : " + err.message); b.disabled = false; }
 });
 function rendreReglesPareFeu() {
   const r = (ETAT.securite || {}).regles || [];
@@ -936,25 +982,88 @@ document.addEventListener("click", async ev => {
   const b = ev.target.closest("[data-rep]"); if (!b || b.disabled) return;
   if (b.dataset.rep === "fermer") { localStorage.setItem("repFermee", b.dataset.cle); $("#mini-console").hidden = true; return; }
   b.disabled = true;
-  try { toast((await poster(...(b.dataset.rep === "arreter" ? ["/api/pc/maintenance/arreter"] : ["/api/pc/traiter", { categorie: "disque" }]))).message); suivre(); }
+  try { toast((await poster(...(b.dataset.rep === "arreter" ? ["/api/pc/maintenance/arreter"] : ["/api/pc/traiter", { categorie: "disque" }]))).message); if (b.dataset.rep === "traiter") $("#mini-console").hidden = true; await charger(); }
   catch (err) { toast("Erreur : " + err.message); b.disabled = false; }
+});
+const FERMES = new Set(JSON.parse(lireMemoire("messages-fermes") || "[]"));
+const messageFini = (cle, date, point, texte) => FERMES.has(cle) || Date.now() - new Date(date.replace(" ", "T")) > 3600e3 ? "" :
+  `<div class="verre etat-tache"><span class="point ${point}"></span><div style="flex:1">${texte}</div><button class="petit" data-fermer="${esc(cle)}" aria-label="Fermer ce message">✕</button></div>`;
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-fermer]"); if (!b) return;
+  FERMES.add(b.dataset.fermer); b.closest(".etat-tache").remove();
+  try { localStorage.setItem("messages-fermes", JSON.stringify([...FERMES].slice(-50))); } catch {}
 });
 function rendreTaches() {
   const t = ETAT.taches || {}, eleves = ETAT.eleves || [], enAttente = e => ["attente_uac", "en_cours"].includes(e.etat), morceaux = [];
   for (const [nom, x] of Object.entries(t)) {
     if (x.en_cours) morceaux.push(`<div class="verre etat-tache"><span class="tourne"></span><b>${nom === "recherche" ? "Recherche des mises à jour" : "Installation"}</b> — ${esc(x.phase || "…")}${x.file?.length ? ` · ${x.file.length} en attente` : ""}${x.etapes?.length ? ` · ${x.etapes.length} terminée(s)` : ""}</div>`);
-    else if (x.fin && nom !== "recherche" && x.etapes.length) morceaux.push(`<div class="verre etat-tache"><span class="point ${x.etapes.every(s => s.ok) ? "bon" : "moyen"}"></span>Installation terminée (${esc(x.fin)}) : ${x.etapes.filter(s => s.ok).length}/${x.etapes.length} réussie(s)${x.etapes.some(s => !s.ok) ? " — échecs : " + esc(x.etapes.filter(s => !s.ok).map(s => s.etape).join(", ")) : ""}</div>`);
+    else if (x.fin && nom !== "recherche" && x.etapes.length) morceaux.push(messageFini(nom + x.fin, x.fin, x.etapes.every(s => s.ok) ? "bon" : "moyen", `Installation terminée (${esc(x.fin)}) : ${x.etapes.filter(s => s.ok).length}/${x.etapes.length} réussie(s)${x.etapes.some(s => !s.ok) ? " — échecs : " + esc(x.etapes.filter(s => !s.ok).map(s => s.etape).join(", ")) : ""}`));
   }
   for (const e of eleves) {
   if (enAttente(e)) morceaux.push(`<div class="verre etat-tache"><span class="tourne"></span><b>Droits administrateur</b> — ${esc(e.detail)}</div>`);
-  else if (Date.now() - new Date(e.date.replace(" ", "T")).getTime() < 3600e3) morceaux.push(`<div class="verre etat-tache"><span class="point ${e.etat === "ok" ? "bon" : "mauvais"}"></span>${esc(e.detail)}</div>`);
+  else morceaux.push(messageFini(e.action + e.date + e.etat, e.date, e.etat === "ok" ? "bon" : "mauvais", esc(e.detail)));
   }
   suivreReparation();
-  $("#taches").innerHTML = morceaux.length ? `<div style="display:grid; gap:10px; margin:6px 0 16px">${morceaux.join("")}</div>` : "";
+  poser($("#taches"), morceaux.some(Boolean) ? `<div style="display:grid; gap:10px; margin:6px 0 16px">${morceaux.join("")}</div>` : "");
   const occupe = Object.values(t).some(x => x.en_cours);
   $("#b-rechercher").disabled = !!t.recherche?.en_cours;
   return occupe || eleves.some(enAttente);
 }
+// ---- évolution de la note : un point par jour, bilan des 30 derniers jours
+async function chargerBilan() {
+  let b; try { b = await api("/api/pc/bilan"); } catch { return; }
+  const z = $("#bilan"), n = b.notes || []; z.hidden = !n.length; if (!n.length) return;
+  const ecart = b.fin - b.debut, jourFr = j => j.slice(8) + "/" + j.slice(5, 7);
+  const verdict = b.jours < 2 ? "Première note aujourd'hui : reviens demain pour voir l'évolution." : ecart > 2 ? `Ton PC s'améliore : de ${b.debut} à ${b.fin} en 30 jours.` : ecart < -2 ? `Ton PC se dégrade : de ${b.debut} à ${b.fin} en 30 jours.` : `Note stable, autour de ${b.fin}.`;
+  const W = 560, H = 170, t = j => new Date(j + "T12:00").getTime(), t0 = t(n[0].jour), t1 = t(n.at(-1).jour), x = j => 30 + (t1 > t0 ? (t(j) - t0) / (t1 - t0) : .5) * (W - 44), y = v => H - 22 - v / 100 * (H - 34);
+  const courbe = `<svg class="courbe" viewBox="0 0 ${W} ${H}" style="height:auto" role="img" aria-label="${esc(verdict)}">${[0, 50, 100].map(v => `<line class="grille-l" x1="30" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="2" y="${y(v) + 3}">${v}</text>`).join("")}
+    <text x="30" y="${H - 4}">${jourFr(n[0].jour)}</text>${n.length > 1 ? `<text x="${W - 4}" y="${H - 4}" text-anchor="end">${jourFr(n.at(-1).jour)}</text><polyline points="${n.map(p => x(p.jour).toFixed(1) + "," + y(p.score).toFixed(1)).join(" ")}" fill="none" stroke="var(--cyan)" stroke-width="2"/>` : ""}
+    ${n.map(p => `<circle cx="${x(p.jour).toFixed(1)}" cy="${y(p.score).toFixed(1)}" r="${n.length > 60 ? 2 : 4}" fill="var(--cyan)"><title>${jourFr(p.jour)} : ${p.score} sur 100 (matériel ${p.materiel}, logiciel ${p.logiciel})</title></circle>`).join("")}</svg>`;
+  const ligne = (point, texte, detail) => `<div class="ligne"><span class="point ${point}"></span><div class="texte">${esc(texte)}${detail ? `<small>${esc(detail)}</small>` : ""}</div></div>`;
+  poser(z, `<h2>Évolution du PC</h2><p class="sous">${esc(verdict)}</p><div class="bilan-grille"><div>${courbe}</div><div><div class="etiquette">Ces 30 derniers jours</div>
+    ${ligne(b.nb_faits ? "bon" : "info", `${b.nb_faits} mise(s) à jour ou correction(s) faite(s)`, b.faits.slice(0, 4).map(f => f.libelle).join(" · "))}
+    ${b.incidents.length ? ligne("moyen", `${b.incidents.reduce((s, i) => s + i.fois, 0)} alerte(s)`, b.incidents.slice(0, 4).map(i => `${i.titre} (${i.fois})`).join(" · ")) : ligne("bon", "Aucune alerte")}
+    ${b.cpu_max || b.gpu_max ? ligne("info", "Températures les plus hautes", [b.cpu_max && `processeur ${Math.round(b.cpu_max)} °C`, b.gpu_max && `carte graphique ${Math.round(b.gpu_max)} °C`].filter(Boolean).join(" · ")) : ""}</div></div>`);
+}
+chargerBilan(); setInterval(() => { if (!document.hidden) chargerBilan(); }, 600000);
+// ---- signaler un problème : texte préparé et anonymisé par le serveur, relu ici, jamais envoyé tout seul
+const fermerRapport = () => $("#voile-rapport").classList.remove("ouvert");
+$("#b-signaler").addEventListener("click", async () => {
+  const b = $("#b-signaler"); b.disabled = true;
+  try {
+    const r = await api("/api/pc/rapport");
+    $("#texte-rapport").value = "Ce qui ne va pas : \n\n" + r.texte;
+    $("#voile-rapport").classList.add("ouvert"); $("#texte-rapport").focus(); $("#texte-rapport").setSelectionRange(19, 19); $("#texte-rapport").scrollTop = 0;
+  } catch (e) { toast("Erreur : " + e.message); }
+  b.disabled = false;
+});
+$("#b-copier-rapport").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText($("#texte-rapport").value); toast("Texte copié : colle-le dans un message."); }
+  catch { $("#texte-rapport").select(); toast("Copie impossible : fais Ctrl + C."); }
+});
+$("#b-fermer-rapport").addEventListener("click", fermerRapport);
+document.addEventListener("keydown", e => { if (e.key === "Escape") { fermerRapport(); if ($("#voile-accueil").classList.contains("ouvert")) finirAccueil(); } });
+// ---- accueil : trois écrans, une seule fois (première ouverture, avant toute recherche)
+let accueilVu = false;
+const ETAPES_ACCUEIL = [
+  ["Cherchons ce qui n'est pas à jour", "Monitoring PC va comparer tes logiciels, Windows et tes pilotes aux dernières versions. Cela prend 2 à 5 minutes, et <b>rien ne s'installe sans ton clic</b>.", "Lancer la recherche", () => poster("/api/pc/rechercher")],
+  ["Voir les températures", "Windows ne les donne pas seul : un petit logiciel libre, LibreHardwareMonitor, s'en charge. Windows va te demander ton accord : clique sur <b>Oui</b>. Tu peux aussi le faire plus tard, dans « Capteurs & historique ».", "Activer les températures", () => poster("/api/pc/installer", { type: "capteurs" })],
+  ["Comprendre ta note", `<b>100, c'est un PC parfait.</b> Chaque problème retire des points :<ul><li><b class="mauvais">Urgent</b> : tes fichiers ou ton PC sont en danger. La note reste bloquée à 60.</li><li><b class="moyen">Important</b> : à régler dans la semaine.</li><li><b class="info">Simple confort</b> : le PC marche très bien sans.</li></ul>En haut de la page, tu as toujours <b>la chose à faire en premier</b>.`, "C'est parti", null]];
+function accueil(i = 0) {
+  accueilVu = true;
+  const [titre, texte, bouton, faire] = ETAPES_ACCUEIL[i], dernier = i === ETAPES_ACCUEIL.length - 1, suite = () => dernier ? finirAccueil() : accueil(i + 1);
+  $("#accueil").innerHTML = `<div class="etiquette">Bienvenue · ${i + 1} sur ${ETAPES_ACCUEIL.length}</div><h2 style="margin:8px 0">${titre}</h2><div class="sous">${texte}</div>
+    <div class="actions"><button class="principal" id="b-accueil">${bouton}</button>${dernier ? "" : `<button id="b-accueil-non">Plus tard</button>`}</div>`;
+  $("#b-accueil").onclick = async () => {
+    if (!faire) return suite();
+    $("#b-accueil").disabled = true;
+    try { const r = await faire(); if (r.message) toast(r.message); suivre(); } catch (e) { toast("Erreur : " + e.message); }
+    suite();
+  };
+  if (!dernier) $("#b-accueil-non").onclick = suite;
+  $("#voile-accueil").classList.add("ouvert"); $("#b-accueil").focus();
+}
+function finirAccueil() { $("#voile-accueil").classList.remove("ouvert"); poster("/api/pc/accueil").catch(() => {}); }
 let suiviRapide = null, versionPage = null, majApp = false;
 // ---- mise à jour de Monitoring PC lui-même
 function rendreMajApp() {
@@ -987,6 +1096,7 @@ async function charger() {
   if (versionPage && ETAT.page !== versionPage) return location.reload();      // la page a été mise à jour : la fenêtre ouverte ne garde pas l'ancienne
   versionPage = ETAT.page;
   rendreMajApp();
+  if (ETAT.accueil && !accueilVu) accueil();
   $("#pc-gere").hidden = !ETAT.inventaire?.machine?.gere;
   rendreApercu(); rendreDirect(ETAT.direct); rendreMateriel(); rendreCapteurs(); rendreMaj(); rendreSecurite(); rendreDemarrage(); rendrePage(); modeApplication();
   const occupe = rendreTaches();

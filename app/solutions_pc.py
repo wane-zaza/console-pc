@@ -22,6 +22,11 @@ def _lettres_journal(journal: dict | None) -> list[str]:
     return sorted({o["nom"] for o in (g or {}).get("objets", []) if re.fullmatch(r"[A-Z]:", o["nom"])})
 
 
+def sans_traiter(s: dict | None) -> dict | None:
+    """Solution d'un problème déjà marqué comme traité : on ne repropose pas de le marquer."""
+    return s and {**s, "boutons": [b for b in s.get("boutons") or [] if b.get("type") != "traiter"]}
+
+
 def pour(cle: str, journal: dict | None, constats: list | None) -> dict:
     traiter = lambda cat: _b("Marquer comme traité", "traiter", cle=cat, detail="Les événements déjà vus ne comptent plus ; les nouveaux, si.")
     if cle.startswith("secu:"):
@@ -114,9 +119,12 @@ def pour(cle: str, journal: dict | None, constats: list | None) -> dict:
     if cle.startswith("disque_chaud:"):
         return {"etapes": ["Un disque au-dessus de 55-60 °C s'use plus vite : vérifie qu'il est dans le flux d'air (ventilateur avant).", "Le mode ventilateur Turbo aide."],
                 "boutons": [_b("Mode ventilateur Turbo", "ventilation", mode="turbo")]}
-    if cle.startswith(("disque_sante:", "ssd_use:")):
+    if cle.startswith(("disque_sante:", "ssd_use:", "disque_panne:")):
         return {"etapes": ["1. Sauvegarde son contenu dès maintenant.", "2. Prévois son remplacement : copie ensuite tout sur le nouveau disque (logiciel gratuit du fabricant, ex. Samsung Data Migration, Acronis pour WD/Crucial).",
                            "3. Garde l'ancien pour des données sans importance seulement."], "boutons": [_b("Voir les disques", "aller", onglet="disques")]}
+    if cle.startswith("disque_use:"):
+        return {"etapes": ["Il marche encore, mais garde une copie de ce qui compte dessus.", "Relis ses compteurs dans un mois : si les chiffres montent, remplace-le."],
+                "boutons": [_b("Voir les disques", "aller", onglet="disques")]}
     if cle == "internet_instable":
         return {"etapes": ["Redémarre la box (débranche 30 s).", "En Wi-Fi : rapproche-toi ou passe en câble Ethernet pour les jeux.", "Si ça continue, regarde l'onglet Réseau aux heures où ça coupe et appelle ton opérateur."],
                 "boutons": [_b("Voir le réseau", "aller", onglet="reseau")]}

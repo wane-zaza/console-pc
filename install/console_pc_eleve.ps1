@@ -1,7 +1,7 @@
 ﻿# Actions de Monitoring PC qui demandent les droits administrateur. Lance par le gestionnaire via « Start-Process -Verb RunAs » :
 # Windows affiche la fenetre UAC sur le PC, rien ne se passe sans ton « Oui ». Liste FIXE d'actions, aucune commande ni adresse recue de l'exterieur.
 # Resultat : donnees\console_pc_eleve.json (lu par la console) ; detail : journaux\console_pc_eleve.log.
-param([Parameter(Mandatory = $true)][ValidateSet("windows_update", "nvidia", "capteurs", "securite", "maintenance", "pilotes")][string]$Action)
+param([Parameter(Mandatory = $true)][ValidateSet("windows_update", "nvidia", "capteurs", "securite", "maintenance", "pilotes", "disques")][string]$Action)
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 $racine = Split-Path -Parent $PSScriptRoot
@@ -44,6 +44,36 @@ try {
         $ok = 0; for ($i = 0; $i -lt $liste.Count; $i++) { if ($res.GetUpdateResult($i).ResultCode -eq 2) { $ok++ } }
         $msg = "$ok / $($liste.Count) installee(s)" + $(if ($res.RebootRequired) { " - REDEMARRAGE NECESSAIRE pour terminer (fais-le quand tu veux, rien n'est force)" } else { "" })
         Ecrire $(if ($ok -eq $liste.Count) { "ok" } else { "echec" }) $msg
+    }
+    elseif ($Action -eq "disques") {
+        # Compteurs d'usure des disques (SMART), en lecture seule
+        $lecteurs = @(Get-CimInstance Win32_DiskDrive)
+        $predit = @{}; $brut = @{}
+        try { Get-CimInstance -Namespace root\wmi -ClassName MSStorageDriver_FailurePredictStatus -ErrorAction Stop | ForEach-Object { $predit[$_.InstanceName.ToUpper()] = [bool]$_.PredictFailure } } catch {}
+        try { Get-CimInstance -Namespace root\wmi -ClassName MSStorageDriver_FailurePredictData -ErrorAction Stop | ForEach-Object { $brut[$_.InstanceName.ToUpper()] = [byte[]]$_.VendorSpecific } } catch {}
+        $mesures = @(); $lus = 0
+        foreach ($d in Get-PhysicalDisk) {
+            $cle = "$(($lecteurs | Where-Object { "$($_.Index)" -eq "$($d.DeviceId)" } | Select-Object -First 1).PNPDeviceID)_0".ToUpper()
+            $m = [ordered]@{ id = "$($d.DeviceId)"; nom = $d.FriendlyName; predit = $predit[$cle]; attributs = @{}; usure = $null; erreurs_lecture = $null; heures = $null }
+            $v = $brut[$cle]
+            if ($v) {
+                for ($i = 2; $i + 11 -lt $v.Length; $i += 12) {
+                    if ($v[$i] -in 5, 187, 197, 198) { $m.attributs["$($v[$i])"] = [BitConverter]::ToUInt32($v, $i + 5) }
+                    if ($v[$i] -eq 9) { $m.heures = [BitConverter]::ToUInt32($v, $i + 5) -band 0xFFFFFF }
+                }
+            }
+            try {
+                $c = $d | Get-StorageReliabilityCounter -ErrorAction Stop
+                if ("$($d.BusType)" -eq "NVMe") { $m.usure = $c.Wear; $m.erreurs_lecture = $c.ReadErrorsUncorrected }      # en SATA, ces deux-la ne veulent rien dire
+                if (-not $m.heures -and $c.PowerOnHours) { $m.heures = $c.PowerOnHours }
+            } catch {}
+            if ($m.attributs.Count -or $null -ne $m.predit -or $null -ne $m.usure) { $lus++ }
+            $mesures += [pscustomobject]$m
+        }
+        if (-not $lus) { Ecrire "echec" "Ces disques ne donnent pas leur usure a Windows."; exit 0 }
+        $json = ConvertTo-Json -InputObject @{ date = (Get-Date).ToString("yyyy-MM-dd HH:mm"); disques = $mesures } -Depth 5
+        [IO.File]::WriteAllText((Join-Path $racine "donnees\console_pc_smart.json"), $json, (New-Object Text.UTF8Encoding $false))
+        Ecrire "ok" "Usure lue sur $lus disque(s) sur $($mesures.Count)."
     }
     elseif ($Action -eq "pilotes") {
         # Pilotes choisis dans Monitoring PC : seulement ceux que Windows Update propose vraiment, retrouves par leur identifiant

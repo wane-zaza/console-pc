@@ -30,10 +30,13 @@ import psutil
 from aiohttp import web
 
 import acquits_pc
+import bilan_pc
 import config
 import demarrage_pc
+import disques_pc
 import maj_app
 import materiel_pc
+import rapport_pc
 import securite_pc
 import trous_pc
 import solutions_pc
@@ -55,6 +58,7 @@ OFFICE_C2R = Path(os.environ.get("CommonProgramFiles", r"C:\Program Files\Common
 FICHIER_ELEVE = D / "console_pc_eleve.json"          # résultat de la dernière action avec droits administrateur (UAC)
 FICHIER_ARRET = D / "console_pc_arret.json"          # posé par le bouton « Arrêter » : le script de réparation s'interrompt
 FICHIER_LHM = D / "console_pc_capteurs.json"         # identifiants du serveur local de LibreHardwareMonitor (127.0.0.1 seulement)
+FICHIER_ACCUEIL = D / "console_pc_accueil.json"      # écrans de bienvenue déjà vus
 FICHIER_KEV = D / "console_pc_kev.json"              # catalogue CISA des failles exploitées (cache 24 h)
 SCRIPT_ELEVE = config.RACINE / "install" / "console_pc_eleve.ps1"
 FICHIER_NVIDIA = D / "console_pc_nvidia.json"        # référence de la carte chez NVIDIA {psid, pfid}, lue par le script élevé
@@ -349,6 +353,18 @@ async def boucle_ventilateurs() -> None:
         await asyncio.shield(ventilateurs.rendre_au_bios(_identifiants_lhm()))
 
 
+async def noter() -> None:
+    """Note du jour pour la courbe, même fenêtre fermée. Rien si une source manque encore : une note partielle serait trop bonne."""
+    journal, constats = sup.JOURNAL["donnees"], securite_pc.ANALYSE["constats"]
+    if constats is None:
+        constats = await securite_pc.analyser(_ps)
+    if journal is not None and constats is not None:
+        note = score(await inventaire(), lire_maj(), await direct(detail=False), journal, sup.etat_internet(), constats)
+        bilan_pc.noter(note)
+        for a in note["avis_disques"].values():
+            sup.condition("disque_panne:" + str(a["nom"]), a["niveau"] == "critique", "grave", "Disque près de la panne", f"{a['nom']} : {', '.join(a['raisons'])}. Sauvegarde-le maintenant.", suite=1)
+
+
 async def _boucle_mesures(histo: list) -> None:
     while True:
         try:
@@ -368,6 +384,7 @@ async def _boucle_mesures(histo: list) -> None:
                     moy[k] = round(sum(vals) / len(vals), 1) if vals else None
                 histo = [h for h in histo if h.get("t", 0) > m["t"] - 30 * 86400] + [moy]
                 config.ecrire_atomique(FICHIER_HISTO, json.dumps(histo))
+                await noter()
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -601,6 +618,43 @@ async def rechercher(etat: dict) -> None:
     config.ecrire_atomique(FICHIER_MAJ, json.dumps(res, ensure_ascii=False))
 
 
+RELECTURE = {"en_cours": False}
+ACTIONS_A_RELIRE = ("windows_update", "pilotes", "nvidia")
+
+
+def a_relire(maj: dict | None) -> list[str]:
+    """Installations (fenêtre UAC) finies depuis la dernière recherche et pas encore prises en compte dans la liste des mises à jour."""
+    if not isinstance(maj, dict):
+        return []
+    finies = {a: e for a in ACTIONS_A_RELIRE if (e := etat_eleve(a)) and e.get("etat") in ("ok", "echec")}
+    return [a for a, e in finies.items() if str(e.get("date")) >= str(maj.get("date")) and (maj.get("relus") or {}).get(a) != e.get("date")]
+
+
+async def relire_apres_action() -> None:
+    """Relit seulement ce que l'installation a changé : sans cela, la page continuait à réclamer des mises à jour déjà faites."""
+    if RELECTURE["en_cours"] or TACHES.get("recherche", {}).get("en_cours"):
+        return
+    RELECTURE["en_cours"] = True
+    try:
+        for action in a_relire(_lire(FICHIER_MAJ, None)):
+            date, neuf = etat_eleve(action)["date"], {}
+            try:
+                inv = await inventaire(rafraichir=True)
+                neuf["pilotes_anciens"] = [p for p in inv.get("pilotes", []) if p.get("ancien")]
+                if action == "nvidia":
+                    neuf["nvidia"] = await _nvidia(await gpu_nvidia())
+                else:
+                    neuf["pilotes_wu"] = await _pilotes_wu()
+                if action == "windows_update":
+                    neuf["windows"] = await _windows_update()
+            except Exception:
+                log.warning("Monitoring PC : relecture après « %s » impossible", action, exc_info=True)
+            maj = _lire(FICHIER_MAJ, {})
+            config.ecrire_atomique(FICHIER_MAJ, json.dumps({**maj, **neuf, "relus": {**(maj.get("relus") or {}), action: date}}, ensure_ascii=False))
+    finally:
+        RELECTURE["en_cours"] = False
+
+
 # ------------------------------------------------------------------ installations (plusieurs à la fois)
 async def _executer(args: list[str], delai: float) -> tuple[int, str]:
     p = await asyncio.create_subprocess_exec(*args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT, creationflags=SANS_FENETRE)
@@ -659,6 +713,9 @@ async def _maj_un(i: str, etat: dict) -> None:
     derniere = next((l.strip() for l in reversed(sortie.replace("\r", "\n").split("\n")) if l.strip() and not re.fullmatch(r"[\s\-\|/█▒]*[\d.]*\s*(%|[KMG]B.*)?", l.strip())), "")
     etat["etapes"].append({"etape": i, "ok": code == 0, "detail": derniere[:300]})
     cache = _lire(FICHIER_MAJ, {})
+    if code == 0:
+        nom = next((p.get("nom") for p in (cache.get("logiciels") or []) if p.get("id") == i), None) if isinstance(cache, dict) else None
+        bilan_pc.ajouter_fait(f"{nom or i} mis à jour")
     if code == 0 and isinstance(cache, dict) and isinstance(cache.get("logiciels"), list):
         cache["logiciels"] = [p for p in cache["logiciels"] if p["id"].lower() != i.lower()]
         cache["failles"] = [f for f in cache.get("failles") or [] if (f.get("id_winget") or "").lower() != i.lower()]     # mise à jour faite = faille corrigée
@@ -696,7 +753,7 @@ async def maj_office(etat: dict) -> None:
 
 
 ACTIONS_ELEVEES = {"windows_update": "Installation des mises à jour Windows", "nvidia": "Installation du pilote NVIDIA",
-                   "capteurs": "Activation des capteurs (LibreHardwareMonitor)", "securite": "Corrections de sécurité et de maintenance", "pilotes": "Mise à jour de pilotes", "maintenance": "Réparation longue"}
+                   "capteurs": "Activation des capteurs (LibreHardwareMonitor)", "securite": "Corrections de sécurité et de maintenance", "pilotes": "Mise à jour de pilotes", "maintenance": "Réparation longue", "disques": "Lecture de l'usure des disques"}
 
 
 async def preparer_capteurs() -> None:
@@ -752,6 +809,8 @@ def etat_eleve(action: str = "securite") -> dict | None:
         return None
     if d.get("etat") in ("attente_uac", "en_cours") and str(d.get("date", "")) < datetime.fromtimestamp(psutil.boot_time()).strftime("%Y-%m-%d %H:%M"):
         d.update(etat="echec", detail="Interrompue par l'arrêt du PC.")
+    elif d.get("etat") == "attente_uac" and str(d.get("date", "")) < (datetime.now() - timedelta(minutes=5)).strftime("%Y-%m-%d %H:%M"):
+        d.update(etat="echec", detail="Fenêtre Windows jamais acceptée : rien n'a été fait.")
     elif d.get("etat") == "en_cours" and isinstance(d.get("pid"), int) and not psutil.pid_exists(d["pid"]):
         # script disparu sans rendre compte ici : son résultat est peut-être dans l'historique des corrections
         fait = next((h for h in reversed(securite_pc.historique()) if h["code"] in securite_pc.LONGUES and str(h.get("date", "")) >= str(d.get("debut") or d["date"])), None)
@@ -780,6 +839,8 @@ async def suivi_reparation() -> dict | None:
     if not e:
         return None
     actif = e.get("etat") in ("attente_uac", "en_cours")
+    if not actif and sup.traites().get("disque", "") >= str(e.get("date")):          # déjà marquée comme traitée : plus rien à montrer
+        return None
     debut, r = str(e.get("debut") or e.get("date") or ""), dict(e)
     lettre = (re.search(r"\b([A-Z]):", str(e.get("lecteur") or e.get("detail") or "")) or [None, None])[1]
     r.update(actif=actif, debut=debut, lignes=[], pct=None)
@@ -889,6 +950,17 @@ CRITERES_SCORE = [("Antivirus", "securite"), ("Pare-feu", "securite"), ("Contrô
                   ("Pilotes", "materiel"), ("Santé des disques", "materiel"), ("Place sur les lecteurs", "disques"), ("Températures", "capteurs"), ("Réglages de sécurité", "securite")] + sup.CRITERES_SUPERVISION
 
 
+PLAFOND_URGENT = 60
+ORDRE_URGENCE = ("urgent", "important", "confort")
+
+
+def urgence(cle: str, disque_mourant: bool) -> str:
+    """urgent : données ou PC en danger ; confort : le PC marche très bien sans ; important : le reste."""
+    if cle in ("failles", "antivirus_off", "temps_reel_off", "pare_feu_off", "secu:rat") or cle.startswith(("disque_sante:", "disque_panne:")) or (cle == "journal:disque" and disque_mourant):
+        return "urgent"
+    return "confort" if cle in ("pilotes_anciens", "nvidia", "bios", "internet_lent") else "important"
+
+
 def score(inv: dict | None, maj: dict | None, d: dict | None, journal: dict | None = None, internet: dict | None = None, constats: list | None = None) -> dict:
     """Trois scores sur 100 (matériel, logiciel, global = moyenne des deux) ; seuils de température, d'usure et de place réglables (supervision_pc)."""
     s_ = sup.seuils()
@@ -916,7 +988,7 @@ def score(inv: dict | None, maj: dict | None, d: dict | None, journal: dict | No
             if v["pct"] >= s_["disque_plein_pct"]:
                 perdre(4, "logiciel", f"Lecteur {v['lecteur']} plein à {v['pct']} % ({v['libre_go']} Go libres) : fais de la place (onglet Nettoyage).", "Place sur les lecteurs", "nettoyage", f"lecteur_plein:{v['lecteur']}")
         anciens = [p for p in acquits_pc.annoter_pilotes(inv.get("pilotes") or [], (maj or {}).get("pilotes_wu")) if p.get("ancien") and p["suivi"] != "acquitte"]
-        perdre(min(4, len(anciens)), "mises à jour", f"{len(anciens)} pilote(s) de plus de 2 ans : mets-les à jour ou acquitte-les (onglet Matériel).", "Pilotes", "materiel", "pilotes_anciens")
+        perdre(min(2, len(anciens)), "mises à jour", f"{len(anciens)} pilote(s) de plus de 2 ans : mets-les à jour ou acquitte-les (onglet Matériel).", "Pilotes", "materiel", "pilotes_anciens")
     if maj:
         logiciels = maj.get("logiciels") or []
         perdre(min(12, len(logiciels) * 0.75), "mises à jour", f"{len(logiciels)} logiciel(s) pas à jour : « Tout mettre à jour » (onglet Mises à jour).", "Logiciels à jour", "maj", "logiciels")
@@ -927,9 +999,9 @@ def score(inv: dict | None, maj: dict | None, d: dict | None, journal: dict | No
         failles = maj.get("failles") or []
         perdre(min(20, 7 * len({f['logiciel'] for f in failles})), "sécurité", f"Faille(s) activement exploitée(s) connue(s) sur {len({f['logiciel'] for f in failles})} logiciel(s) installé(s) : mets-les à jour en priorité.", "Failles exploitées", "securite", "failles")
         if (maj.get("nvidia") or {}).get("a_jour") is False:
-            perdre(4, "mises à jour", f"Pilote NVIDIA {maj['nvidia']['installe']} → {maj['nvidia']['disponible']} disponible.", "Pilote NVIDIA", "maj", "nvidia")
+            perdre(2, "mises à jour", f"Pilote NVIDIA {maj['nvidia']['installe']} → {maj['nvidia']['disponible']} disponible.", "Pilote NVIDIA", "maj", "nvidia")
         if (maj.get("bios") or {}).get("a_jour") is False:
-            perdre(3, "mises à jour", f"BIOS {maj['bios']['installe']} → {maj['bios']['disponible']} disponible (à faire toi-même, voir l'onglet Mises à jour).", "BIOS", "maj", "bios")
+            perdre(1, "mises à jour", f"BIOS {maj['bios']['installe']} → {maj['bios']['disponible']} disponible (à faire toi-même, voir l'onglet Mises à jour).", "BIOS", "maj", "bios")
         age = (datetime.now() - datetime.strptime(maj["date"][:10], "%Y-%m-%d")).days if maj.get("date") else 99
         if age > 7:
             perdre(5, "mises à jour", f"Dernière recherche de mises à jour il y a {age} jours : relance-la.", "Recherche de mises à jour", "maj", "recherche")
@@ -945,9 +1017,16 @@ def score(inv: dict | None, maj: dict | None, d: dict | None, journal: dict | No
                 perdre(8, "matériel", f"SSD « {disque['nom']} » usé ({disque['vie_pct']:.0f} % de vie restante) : prévois son remplacement.", "Santé des disques", "materiel", f"ssd_use:{disque['nom']}")
             if (disque.get("temp_c") or 0) >= s_["disque_c"]:
                 perdre(3, "matériel", f"Disque « {disque['nom']} » à {disque['temp_c']:.0f} °C.", "Températures", "capteurs", f"disque_chaud:{disque['nom']}")
-    pertes += sup.pertes_supervision(journal, internet, d, s_) + securite_pc.pertes(constats)
+    avis = disques_pc.avis((inv or {}).get("disques") or [], journal)
+    pertes += sup.pertes_supervision(journal, internet, d, s_) + securite_pc.pertes(constats) + disques_pc.pertes(avis)
     solutions_pc.ajouter(pertes, journal, constats)
-    return {**sup.trois_scores(pertes), "pertes": sorted(pertes, key=lambda p: -p["points"]),
+    disque_mourant = any(a["niveau"] == "critique" for a in avis.values())
+    for p in pertes:
+        p["urgence"] = urgence(p["cle"], disque_mourant)
+    total = sup.trois_scores(pertes)
+    if total["score"] > PLAFOND_URGENT and any(p["urgence"] == "urgent" for p in pertes):      # un PC en danger n'est jamais « bon », même si tout le reste est parfait
+        total.update(score=PLAFOND_URGENT, niveau=sup.niveau(PLAFOND_URGENT), plafond=PLAFOND_URGENT)
+    return {**total, "avis_disques": avis, "pertes": sorted(pertes, key=lambda p: (ORDRE_URGENCE.index(p["urgence"]), -p["points"])),
             # Détail cliquable dans Monitoring PC : chaque critère vérifié, ses points perdus et l'onglet où agir.
             "criteres": [{"nom": nom, "onglet": onglet, "perdu": sum(p["points"] for p in pertes if p["critere"] == nom)} for nom, onglet in CRITERES_SCORE]}
 
@@ -1011,6 +1090,8 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
             inv = None
             log.info("Monitoring PC : inventaire indisponible (%s)", err)
         import fond
+        if a_relire(maj):
+            fond.lancer(relire_apres_action())
         if sup.JOURNAL["donnees"] is None and not sup.JOURNAL["en_cours"]:
             fond.lancer(sup.lire_journal(_ps))             # première lecture (quelques secondes) : la page l'affichera au rafraîchissement suivant
         if not securite_pc.ANALYSE["en_cours"] and (securite_pc.ANALYSE["constats"] is None or time.time() - securite_pc.ANALYSE["t"] > 1800
@@ -1019,18 +1100,46 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
             fond.lancer(securite_pc.analyser(_ps, forcer=True))
         journal, constats = sup.JOURNAL["donnees"], securite_pc.ANALYSE["constats"]
         if journal:
-            journal = {**journal, "categories": [{**g, "solution": solutions_pc.pour(f"journal:{g['categorie']}", journal, constats)} for g in journal["categories"]]}
+            journal = {**journal, "categories": [{**g, "solution": solutions_pc.sans_traiter(s) if not g["nouveaux"] else s} for g in journal["categories"]
+                                                    for s in [solutions_pc.pour(f"journal:{g['categorie']}", journal, constats)]]}
         reseau = {"cartes": sup.cartes_reseau(), "connectes": await asyncio.to_thread(sup.programmes_connectes)}
         if inv:
             inv = {**inv, "pilotes": acquits_pc.annoter_pilotes(inv.get("pilotes") or [], (maj or {}).get("pilotes_wu"))}
-        return web.json_response({"inventaire": inv, "maj": maj, "direct": d, "score": score(inv, maj, d, journal, d.get("internet"), constats), "taches": TACHES,
-                                  "eleves": [e for a in ACTIONS_ELEVEES if a != "maintenance" and (e := etat_eleve(a))], "maintenance": etat_eleve("maintenance"), "journal": journal, "reseau": reseau, "lecteurs": sup.lecteurs(), "seuils": sup.description_seuils(),
+        note = score(inv, maj, d, journal, d.get("internet"), constats)
+        eleves = [e for a in ACTIONS_ELEVEES if a != "maintenance" and (e := etat_eleve(a))]
+        for e in eleves:
+            if e.get("etat") == "ok" and e.get("action") in ("windows_update", "nvidia", "pilotes"):
+                bilan_pc.ajouter_fait(f"{ACTIONS_ELEVEES[e['action']]} : {e.get('detail') or 'terminée'}", e.get("date"))
+        if inv and journal and constats is not None:
+            bilan_pc.noter(note)
+        smart = disques_pc.lire()
+        return web.json_response({"inventaire": inv, "maj": maj, "direct": d, "score": note, "taches": TACHES,
+                                  "smart": {"date": smart["date"], "a_relire": disques_pc.a_relire(smart)},
+                                  "accueil": DANS_APP and not materiel_pc.IA_LOCALE and not FICHIER_ACCUEIL.exists() and not FICHIER_MAJ.exists(),
+                                  "eleves": eleves, "maintenance": etat_eleve("maintenance"), "journal": journal, "reseau": reseau, "lecteurs": sup.lecteurs(), "seuils": sup.description_seuils(),
                                   "incidents": sup.incidents(30)[:200], "ouverts": list(sup.OUVERTS), "application": DANS_APP, "ia_locale": materiel_pc.IA_LOCALE, "application_maj": maj_app.etat() if DANS_APP else None, "page": PAGE.stat().st_mtime,
                                   "securite": {"constats": constats, "date": securite_pc.ANALYSE.get("date"), "en_cours": securite_pc.ANALYSE["en_cours"],
                                                "regles": securite_pc.regles_tierces(securite_pc.ANALYSE["brut"]), "historique": [{**h, "i": i} for i, h in enumerate(securite_pc.historique())][-30:]},
                                   "demarrage": await asyncio.to_thread(demarrage_pc.liste),
                                   "ventilation": {**ventilateurs.reglage(), "modes": {k: {"libelle": v["libelle"], "detail": v["detail"]} for k, v in ventilateurs.MODES.items()},
                                                   "pilotes": ventilateurs.DERNIER}})
+
+    async def get_bilan(requete):
+        mesures = _lire(FICHIER_HISTO, [])
+        return web.json_response(bilan_pc.bilan(sup.incidents(30), mesures if isinstance(mesures, list) else [], securite_pc.historique()))
+
+    async def get_rapport(requete):
+        try:
+            inv = await inventaire()
+        except Exception:                  # un rapport doit pouvoir partir même quand l'inventaire est en panne
+            inv = None
+        eleves = [e for a in ACTIONS_ELEVEES if (e := etat_eleve(a))]
+        version = (maj_app.installee() or {}).get("version")
+        return web.json_response({"texte": await asyncio.to_thread(rapport_pc.rapport, inv, lire_maj(), eleves, version, bool(ETAT["capteurs"]))})
+
+    async def post_accueil(requete):
+        config.ecrire_atomique(FICHIER_ACCUEIL, json.dumps({"vu": _maintenant()}))
+        return web.json_response({"ok": True})
 
     async def post_traiter(requete):
         corps = await requete.json()
@@ -1189,7 +1298,7 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
             await lancer_eleve("pilotes")
             config.journaliser_action(requete["utilisateur"], f"Monitoring PC : mise à jour de {len(ids)} pilote(s) (fenêtre UAC)")
             return web.json_response({"ok": True, "message": "Accepte la fenêtre Windows (UAC) sur le PC."})
-        if type_ in ("windows_update", "nvidia", "capteurs"):          # « securite » et « maintenance » : seulement par /securite/corriger
+        if type_ in ("windows_update", "nvidia", "capteurs", "disques"):          # « securite » et « maintenance » : seulement par /securite/corriger
             if err := occupee(type_):
                 return web.json_response({"erreur": err}, status=409)
             if type_ == "nvidia" and not FICHIER_NVIDIA.is_file():
@@ -1228,4 +1337,7 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
     app.router.add_post("/api/pc/maintenance/arreter", post_maintenance_arreter)
     app.router.add_post("/api/pc/demarrage", post_demarrage)
     app.router.add_post("/api/pc/demarrage/traces", post_demarrage_traces)
+    app.router.add_get("/api/pc/bilan", get_bilan)
+    app.router.add_get("/api/pc/rapport", get_rapport)
+    app.router.add_post("/api/pc/accueil", post_accueil)
     app.router.add_post("/api/pc/ventilation", post_ventilation)

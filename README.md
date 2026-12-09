@@ -27,12 +27,13 @@ Il faut Windows en 64 bits et Internet, mais pas de droits administrateur. **PC 
 
 | | Fonction |
 |---|---|
-| 🎯 | **Note sur 100**, avec ce qui la fait baisser et comment le corriger |
+| 🎯 | **Note sur 100** et la chose à faire en premier ; ce qui est urgent passe avant le confort |
+| 📈 | **Évolution** de la note et bilan des 30 derniers jours |
 | 🔄 | **Mises à jour** des logiciels, de Windows, de la carte graphique NVIDIA et de l'application elle-même |
 | 🌡️ | **Températures** et historique sur 30 jours, avec alertes |
 | 🌀 | **Ventilateurs** : standard, silencieux, turbo ou pleine vitesse |
 | 🛡️ | **Sécurité** : réglages risqués, pare-feu, antivirus, failles exploitées par des pirates |
-| 💾 | **Disques** : place libre, état de santé, erreurs signalées par Windows |
+| 💾 | **Disques** : place libre, et alerte avant la panne (usure lue sur le disque, erreurs signalées par Windows) |
 | 🖥️ | **Matériel** : tous les composants et l'âge des pilotes |
 | 🌐 | **Réseau** : latence, coupures, programmes connectés |
 | 📋 | **Plantages** : ce que Windows a enregistré, trié par cause |
@@ -49,6 +50,11 @@ Tout en un clic, ou logiciel par logiciel. Tu peux aussi en ignorer.
 
 ### Températures, historique et ventilateurs
 ![Onglet Capteurs](captures/capteurs.png)
+
+### Disques
+Windows dit souvent « tout va bien » jusqu'à la panne. Ici, l'usure est lue sur le disque lui-même.
+
+![Onglet Disques](captures/disques.png)
 
 ### Sécurité
 Chaque problème est expliqué, avec une case à cocher pour le corriger.
@@ -80,6 +86,7 @@ Windows ne les donne pas seul. Dans **Capteurs**, clique sur **Activer les capte
 
 - **« Un autre programme utilise déjà le port 8095 »** : ferme ce programme, puis relance Monitoring PC.
 - **Le téléchargement échoue** : le réseau bloque peut-être GitHub ou PyPI. Essaie depuis une autre connexion.
-- **Autre chose** : regarde le fichier `journaux\console_pc.log` dans le dossier d'installation (dossier habituel : `%LOCALAPPDATA%\Programs\ConsolePC`).
+- **Autre chose** : en bas de la page, clique sur **Signaler un problème**. Le rapport ne contient ni ton nom ni celui de ton PC, et c'est toi qui l'envoies.
+- **L'application ne s'ouvre plus** : regarde `journaux\console_pc.log` dans le dossier d'installation (dossier habituel : `%LOCALAPPDATA%\Programs\ConsolePC`).
 
 Polices : Archivo et Martian Mono, sous licence libre SIL Open Font License 1.1.

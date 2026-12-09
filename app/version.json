@@ -1,8 +1,9 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "nouveautes": [
-    "Monitoring PC se met à jour d'un clic, depuis l'application",
-    "À l'installation, tu choisis le dossier",
-    "La désinstallation n'efface que le programme, jamais tes fichiers"
+    "La chose à faire en premier est affichée en haut, et la note sépare l'urgent du confort",
+    "Alerte avant la panne d'un disque",
+    "Évolution de la note et bilan des 30 derniers jours",
+    "Bouton « Signaler un problème », sans données personnelles"
   ]
 }
