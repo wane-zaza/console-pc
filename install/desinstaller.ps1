@@ -5,6 +5,7 @@ try {
     $Dest = (Resolve-Path $Dest).Path.TrimEnd("\")
     # Garde-fou : seulement un dossier installe par Installer.cmd, jamais une racine de disque ni un dossier quelconque
     foreach ($f in "app\console_pc_app.py", "outils\uv.exe", ".venv\pyvenv.cfg") { if (-not (Test-Path (Join-Path $Dest $f))) { throw "$Dest n'est pas un Monitoring PC installe" } }
+    if (Test-Path (Join-Path $Dest "config.yaml")) { throw "$Dest est le projet IA locale, pas un Monitoring PC installe" }
     if (-not $Oui -and (Read-Host "  Supprimer Monitoring PC et ses donnees ? (o/n)") -notmatch '^[oOyY]') { Write-Host "  Rien n'a ete fait."; exit 0 }
 
     $prog = @(Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" | Where-Object { $_.CommandLine -like "*$Dest\app\console_pc_app.py*" })
@@ -25,7 +26,12 @@ try {
     $cle = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ConsolePC"
     if ((Test-Path $cle) -and (Get-ItemProperty $cle).InstallLocation -eq $Dest) { Remove-Item $cle -Recurse }
     Set-Location $env:TEMP
-    Remove-Item -LiteralPath $Dest -Recurse -Force
+    # Seulement ce que l'installation a cree : un fichier range la par quelqu'un n'est jamais efface
+    foreach ($n in "app", "install", "donnees", "journaux", "outils", "python", ".venv", "requirements.txt", "Desinstaller.cmd") {
+        $f = Join-Path $Dest $n
+        if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Recurse -Force }
+    }
+    if (Get-ChildItem -LiteralPath $Dest -Force | Select-Object -First 1) { Write-Host "  D'autres fichiers restent dans $Dest : ils ne viennent pas de Monitoring PC." } else { Remove-Item -LiteralPath $Dest -Force }
     Write-Host "`n  Monitoring PC supprime.`n" -ForegroundColor Green
 }
 catch {

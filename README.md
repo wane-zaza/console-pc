@@ -15,6 +15,7 @@ Gratuit, en français, pour Windows 10 et 11.
 1. [Télécharge le zip](https://github.com/wane-zaza/monitoring-pc/archive/refs/heads/main.zip).
 2. Clic droit dessus, **Extraire tout**.
 3. Double-clique sur **Installer.cmd**.
+4. Appuie sur **Entrée** pour le dossier habituel, ou tape **2** pour en choisir un autre.
 
 L'application s'ouvre toute seule. Ensuite, utilise l'icône **Monitoring PC** du Bureau.
 
@@ -72,13 +73,13 @@ Windows ne les donne pas seul. Dans **Capteurs**, clique sur **Activer les capte
 
 ## Mettre à jour ou désinstaller
 
-- **Mettre à jour** : télécharge le nouveau zip et relance **Installer.cmd**. Tes réglages et ton historique sont gardés.
+- **Mettre à jour** : télécharge le nouveau zip et relance **Installer.cmd**. Le dossier, tes réglages et ton historique sont gardés.
 - **Désinstaller** : Paramètres de Windows, **Applications installées**, **Monitoring PC**.
 
 ## Un souci ?
 
 - **« Un autre programme utilise déjà le port 8095 »** : ferme ce programme, puis relance Monitoring PC.
 - **Le téléchargement échoue** : le réseau bloque peut-être GitHub ou PyPI. Essaie depuis une autre connexion.
-- **Autre chose** : regarde `%LOCALAPPDATA%\Programs\ConsolePC\journaux\console_pc.log`.
+- **Autre chose** : regarde le fichier `journaux\console_pc.log` dans le dossier d'installation (dossier habituel : `%LOCALAPPDATA%\Programs\ConsolePC`).
 
 Polices : Archivo et Martian Mono, sous licence libre SIL Open Font License 1.1.
