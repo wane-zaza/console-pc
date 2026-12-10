@@ -64,9 +64,9 @@ def pour(cle: str, journal: dict | None, constats: list | None) -> dict:
                                "Si ça arrive en jeu, regarde la température du GPU et passe en mode ventilateur Turbo."],
                     "boutons": [_b("Installer le pilote NVIDIA", "installer", corps={"type": "nvidia"}, uac=True), _b("Mode ventilateur Turbo", "ventilation", mode="turbo"), traiter(cat)]}
         if cat == "service":
-            return {"etapes": ["Regarde dans l'onglet Programmes quels services plantent.", "Un service d'un logiciel (mise à jour Google, pilote…) : mets ce logiciel à jour ou désinstalle-le.",
+            return {"etapes": ["Regarde dans l'onglet Journal Windows quels services plantent.", "Un service d'un logiciel (mise à jour Google, pilote…) : mets ce logiciel à jour ou désinstalle-le.",
                                "Un service de Windows : répare les fichiers de Windows (bouton)."],
-                    "boutons": [_b("Voir les services", "aller", onglet="programmes"), _b("Réparer Windows", "corriger", ids=["systeme_reparer"], uac=True), traiter(cat)]}
+                    "boutons": [_b("Voir les services", "aller", onglet="journal"), _b("Réparer Windows", "corriger", ids=["systeme_reparer"], uac=True), traiter(cat)]}
         if cat == "application":
             return {"etapes": ["Une application qui plante souvent : mets-la à jour (onglet Mises à jour) ou réinstalle-la.", "Un plantage isolé n'est pas grave : marque-le comme traité."],
                     "boutons": [_b("Voir les mises à jour", "aller", onglet="maj"), traiter(cat)]}

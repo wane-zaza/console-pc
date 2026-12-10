@@ -587,10 +587,10 @@ function rendrePriorite(s) {
   if (!p) return poser(z, `<b class="bon">Rien d'urgent</b><p class="sous" style="margin:4px 0 0">Ton PC va bien.${s.pertes.length ? " Le reste de la liste, c'est du confort." : ""}</p>`);
   // Disque mourant : jamais la réparation en premier bouton (elle force sur le disque et peut l'achever avant la sauvegarde)
   const mourant = p.cle === "journal:disque" && Object.values(s.avis_disques || {}).some(a => a.niveau === "critique");
-  const sol = mourant ? { etapes: p.solution?.etapes, boutons: [{ libelle: "Voir quel disque sauvegarder", type: "aller", onglet: "disques" }] } : p.solution || {}, etapes = sol.etapes || [];
+  const sol = mourant ? { etapes: p.solution?.etapes, boutons: [{ libelle: "Voir quel disque sauvegarder", type: "aller", onglet: "disques" }, ...(p.solution?.boutons || []).filter(b => b.type === "corriger").map(b => ({ ...b, confirmer: "J'ai sauvegardé, lancer" }))] } : p.solution || {}, etapes = sol.etapes || [];
   poser(z, `<div class="etiquette">${p.urgence === "urgent" ? `<span class="mauvais">Urgent</span> · à faire maintenant` : "À faire en premier"}</div><b style="display:block; margin-top:6px">${esc(p.texte)}</b>
     ${etapes.length ? `<ol class="sous sol">${etapes.slice(0, 3).map(x => `<li>${esc(x.replace(/^\d+\.\s*/, ""))}</li>`).join("")}</ol>` : ""}
-    <div class="actions">${(sol.boutons || []).slice(0, 1).map(b => boutonAction(b).replace('class="petit', 'class="principal petit')).join("") || (NOMS_ONGLETS[p.onglet] ? `<button class="petit" data-aller="${esc(p.onglet)}">Ouvrir « ${esc(NOMS_ONGLETS[p.onglet])} »</button>` : "")}</div>`);
+    <div class="actions">${(sol.boutons || []).slice(0, mourant ? 3 : 1).map((b, k) => k ? boutonAction(b) : boutonAction(b).replace('class="petit', 'class="principal petit')).join("") || (NOMS_ONGLETS[p.onglet] ? `<button class="petit" data-aller="${esc(p.onglet)}">Ouvrir « ${esc(NOMS_ONGLETS[p.onglet])} »</button>` : "")}</div>`);
 }
 function rendreApercu() {
   const e = ETAT, s = e.score, inv = e.inventaire || {}, m = e.maj || {};
@@ -923,19 +923,29 @@ function carteUsure() {
   return carte("Voir venir une panne", `<p class="sous">Windows dit souvent « tout va bien » jusqu'à la panne. Chaque disque compte lui-même son usure : Monitoring PC peut la lire, sans rien modifier. Les disques externes ne la donnent pas toujours.</p>
     <div class="ligne"><span class="point ${m.a_relire ? "moyen" : "bon"}"></span><div class="texte">${m.date ? "Dernière lecture le " + esc(m.date) : "Jamais lue sur ce PC"}</div>${boutonAction({ libelle: m.date ? "Relire l'usure" : "Lire l'usure des disques", type: "installer", corps: { type: "disques" }, uac: true })}</div>`);
 }
+// Dépannage : chkdsk sur n'importe quel lecteur NTFS. Un lecteur qui a des erreurs passe en premier, avec l'avertissement « copie d'abord ».
+function carteDepannage() {
+  const g = (ETAT.journal?.categories || []).find(x => x.categorie === "disque"), malades = new Set((g?.objets || []).map(o => o.nom).filter(n => /^[A-Z]:$/.test(n)));
+  const tourne = ["attente_uac", "en_cours"].includes(ETAT.maintenance?.etat), faits = (ETAT.securite?.historique || []).filter(h => h.code === "disque_analyser");
+  const l = (ETAT.lecteurs || []).filter(v => v.fs === "NTFS").sort((a, b) => malades.has(b.lecteur) - malades.has(a.lecteur) || a.lecteur.localeCompare(b.lecteur));
+  return carte("Dépannage", (tourne ? `<p class="moyen">Une réparation est en cours : suis-la en haut de la page.</p>` : "") + `<div data-sans-tri>${l.map(v => { const m = malades.has(v.lecteur), h = faits.filter(x => x.cible === v.lecteur[0]).pop();
+    return `<div class="ligne"><span class="point ${m ? "mauvais" : "bon"}"></span><div class="texte"><b>${esc(v.lecteur)}</b><small>${m ? "Fichiers abîmés signalés ces 7 derniers jours. Copie d'abord ce qui compte : la réparation force sur un disque fatigué." : "Aucune erreur de fichiers signalée en 7 jours."}${h ? ` Dernière analyse le ${esc(h.date)} : ${esc(String(h.detail || (h.ok ? "réussie" : "échec")).slice(0, 120))}.` : ""}</small></div>
+      ${tourne ? "" : boutonAction({ libelle: "Analyser et réparer", type: "corriger", ids: ["disque_analyser:" + v.lecteur], uac: true, ...(m ? { confirmer: "J'ai sauvegardé, lancer" } : {}) })}</div>`; }).join("")}</div>`,
+    "Windows vérifie les fichiers du lecteur et corrige les erreurs. Quelques minutes sur un disque sain, des heures sur un disque abîmé ; tu peux l'arrêter à tout moment.");
+}
 function rendreDisques() {
   const i = ETAT.inventaire || {}, act = ETAT.direct.activite_disques || {}, lhm = (ETAT.direct.capteurs || {}).disques || [], s = S();
   const capteur = d => lhm.find(x => x.nom && d.nom && (x.nom.includes(d.nom) || d.nom.includes(x.nom))) || {};
   poser($("#disques"), carte("Lecteurs", `<div class="volumes">${(ETAT.lecteurs || []).map(v => `<div class="ligne"><div><b>${esc(v.lecteur)}</b> <span class="vide">${esc(v.fs)}</span>
       <span class="mono ${v.pct >= s.disque_plein_pct ? "mauvais" : ""}">${go(v.libre_go)} Go libres / ${v.total_go} Go (${v.pct} %)</span></div>
       <div class="barre" style="margin-top:6px"><span class="${v.pct >= s.disque_plein_pct ? "plein" : ""}" style="width:${v.pct}%"></span></div></div>`).join("")}</div>`, `Alerte au-delà de ${s.disque_plein_pct} % (réglable).`)
-    + carte("Disques physiques", `<div class="tableau"><table><thead><tr><th>Disque</th><th>Type</th><th>Santé</th><th>Temp.</th><th>Vie</th><th>Lecture</th><th>Écriture</th><th>Occupé</th></tr></thead><tbody>${(i.disques || []).map(d => {
+    + carte("Disques physiques", `<div class="tableau"><table><thead><tr><th>Disque</th><th>Type</th><th>Santé</th><th>Temp.</th><th>Vie</th><th>Lecture</th><th>Écriture</th></tr></thead><tbody>${(i.disques || []).map(d => {
       const a = act["PhysicalDrive" + d.id] || {}, c = capteur(d);
       return `<tr><td>${esc(d.nom)}<br><small class="vide">${esc(d.go)} Go</small></td><td class="court">${esc(d.type)} · ${esc(d.bus)}</td><td>${santeDuDisque(d)}</td>
         <td>${etatLigne(c.temp_c, s.disque_c, "°C")}</td><td class="mono ${c.vie_pct != null && c.vie_pct < s.ssd_vie_pct ? "mauvais" : ""}">${c.vie_pct != null ? Math.round(c.vie_pct) + " %" : "—"}</td>
-        <td class="mono">${go(a.lu)} Mo/s</td><td class="mono">${go(a.ecrit)} Mo/s</td><td class="mono">${a.occupe_pct != null ? a.occupe_pct + " %" : "—"}</td></tr>`; }).join("")}</tbody></table></div>`,
+        <td class="mono">${go(a.lu)} Mo/s</td><td class="mono">${go(a.ecrit)} Mo/s</td></tr>`; }).join("")}</tbody></table></div>`,
       "Santé : compteurs d'usure du disque et erreurs des 7 derniers jours ; température et vie selon les capteurs (si activés) ; activité mesurée toutes les 3 s.")
-    + carteUsure()
+    + carteDepannage() + carteUsure()
     + carte("Erreurs disque (journal Windows, 7 jours)", journalCategorie("disque")));
 }
 function journalCategorie(cat) {
@@ -1074,7 +1084,7 @@ document.addEventListener("click", async e => {
   const b = JSON.parse(x.dataset.action);
   if (b.type === "aller") { aller(b.onglet); return; }
   if (CONFIRMER(b) && x.dataset.ok !== "1") {
-    x.dataset.ok = "1"; const avant = x.textContent; x.textContent = b.uac ? "Confirmer (fenêtre Windows)" : "Confirmer";
+    x.dataset.ok = "1"; const avant = x.textContent; x.textContent = b.confirmer || (b.uac ? "Confirmer (fenêtre Windows)" : "Confirmer");
     setTimeout(() => { x.dataset.ok = ""; x.textContent = avant; }, 5000); return;
   }
   x.disabled = true;

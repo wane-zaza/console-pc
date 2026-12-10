@@ -1,6 +1,7 @@
 {
-  "version": "1.4.0",
+  "version": "1.4.1",
   "nouveautes": [
+    "Onglet Disques : le dépannage « Analyser et réparer » est de retour, pour chaque lecteur",
     "Six thèmes au choix, dont Matrix, Terminal et Cyberpunk (bouton « Thème »)",
     "Tous les journaux Windows lus et expliqués en français simple",
     "Tri et recherche dans les listes et les tableaux",
