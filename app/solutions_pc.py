@@ -94,7 +94,7 @@ def pour(cle: str, journal: dict | None, constats: list | None) -> dict:
         return {"etapes": ["Le bouton télécharge et installe les mises à jour (fenêtre UAC) ; redémarre quand tu veux ensuite."],
                 "boutons": [_b("Installer les mises à jour Windows", "installer", corps={"type": "windows_update"}, uac=True)]}
     if cle == "failles":
-        return {"etapes": ["Ces logiciels ont une faille utilisée en ce moment par des pirates : mets-les à jour en premier.", "Le détail par logiciel est dans l'onglet Mises à jour."],
+        return {"etapes": ["Ces logiciels ont une faille utilisée en ce moment par des pirates : mets-les à jour en premier.", "Le détail par logiciel est dans l'onglet Mises à jour : tu peux aussi y acquitter une faille."],
                 "boutons": [_b("Tout mettre à jour", "installer", corps={"type": "winget", "ids": "tout"}), _b("Voir le détail", "aller", onglet="maj")]}
     if cle == "nvidia":
         return {"etapes": ["Le bouton télécharge le pilote officiel (signature vérifiée) et l'installe ; l'écran clignote."],

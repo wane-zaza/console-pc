@@ -65,6 +65,7 @@ FICHIER_KEV = D / "console_pc_kev.json"              # catalogue CISA des faille
 SCRIPT_ELEVE = config.RACINE / "install" / "console_pc_eleve.ps1"
 FICHIER_NVIDIA = D / "console_pc_nvidia.json"        # référence de la carte chez NVIDIA {psid, pfid}, lue par le script élevé
 URL_BIOS_ASUS = "https://www.asus.com/support/api/product.asmx/GetPDBIOS?website=global&model={modele}&cpu="
+URL_OFFICE = "https://clients.config.office.net/releases/v1.0/OfficeReleases"      # dernière version d'Office par canal (Microsoft)
 URL_KEV = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 # Mises à jour qui coupent quelque chose dont la console dépend : jamais dans « tout mettre à jour », une par une et en connaissance de cause.
 SENSIBLES = {"microsoft.wsl": "redémarre WSL : Docker et ce qui tourne dedans s'arrêtent pendant la mise à jour",
@@ -542,6 +543,39 @@ async def _kev() -> dict:
     return cache
 
 
+def _office_installe() -> tuple[str, str] | None:
+    """(version, identifiant du canal de mise à jour) d'Office Click-to-Run, ou None."""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Office\ClickToRun\Configuration", 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as k:
+            version = winreg.QueryValueEx(k, "VersionToReport")[0]
+            for nom in ("UpdateChannel", "CDNBaseUrl"):
+                try:
+                    if canal := str(winreg.QueryValueEx(k, nom)[0]).rstrip("/").rsplit("/", 1)[-1].lower():
+                        return version, canal
+                except OSError:
+                    continue
+    except OSError:
+        pass
+    return None
+
+
+def version_office(installe: str, canal: str, publiees: list) -> dict:
+    """Compare Office à la dernière version publiée pour SON canal ; a_jour None si le canal est inconnu."""
+    derniere = next((c.get("latestVersion") for c in publiees if any(canal in str(v.get("cdnBaseUrl")).lower() for v in c.get("officeVersions") or [])), None)
+    nombres = lambda v: tuple(int(x) for x in re.findall(r"\d+", v))
+    return {"installe": installe, "disponible": derniere, "a_jour": nombres(installe) >= nombres(derniere) if derniere else None}
+
+
+async def _office() -> dict | None:
+    if not (o := _office_installe()):
+        return None
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30), trust_env=True) as s:
+        async with s.get(URL_OFFICE) as r:
+            r.raise_for_status()
+            return version_office(*o, await r.json(content_type=None))
+
+
 _MOTS_VIDES = {"microsoft", "windows", "the", "for", "and", "app", "server", "client", "desktop", "player", "media", "x64", "x86", "64-bit", "edition"}
 
 
@@ -578,20 +612,58 @@ def _meme_logiciel(a: str, b: str) -> bool:
     return a.startswith(b[:20]) or b.startswith(a[:20])
 
 
-def corriger_failles(failles: list[dict], perimes: list[dict], suivis: list[dict]) -> None:
+def _paquet(nom: str, perimes: list[dict], suivis: list[dict]) -> dict | None:
+    """Mise à jour winget de ce logiciel. Le nom exact prime : une mise à jour de « GitHub Desktop » n'est pas celle de « Git »."""
+    exact = next((s for s in suivis if s["nom"].lower() == nom.lower() and s.get("id") and "…" not in s["id"]), None)
+    if exact:
+        return next((p for p in perimes if p["id"].lower() == exact["id"].lower()), None)
+    return next((p for p in perimes if p["nom"].lower() == nom.lower()), None) or next((p for p in perimes if _meme_logiciel(nom, p["nom"])), None)
+
+
+def corriger_failles(failles: list[dict], perimes: list[dict], suivis: list[dict], office: dict | None = None) -> None:
     """Pour chaque faille, comment la corriger : « winget » (paquet à mettre à jour), « office » (Click-to-Run) ou un conseil expliquant pourquoi rien."""
     for f in failles:
-        p = next((p for p in perimes if _meme_logiciel(f["logiciel"], p["nom"])), None)
+        p = _paquet(f["logiciel"], perimes, suivis)
         f.update(maj_disponible=bool(p), action=None, conseil=None)
         if p:
             f.update(action="winget", id_winget=p["id"], disponible=p["disponible"], sensible=p.get("sensible"))
         elif re.match(r"microsoft (office|365)", f["logiciel"].lower()):
+            if office and office["a_jour"]:
+                f["conseil"] = "Office est à jour : Microsoft n'a rien publié de plus récent."
+                continue
+            if office and office["disponible"]:
+                f.update(maj_disponible=True, disponible=office["disponible"])
             f.update(action="office" if OFFICE_C2R.exists() else None,
                      conseil="Office ne passe pas par winget : il se met à jour par Click-to-Run." + ("" if OFFICE_C2R.exists() else " Dans Word : Fichier > Compte > Options de mise à jour."))
         elif any(_meme_logiciel(f["logiciel"], s["nom"]) for s in suivis if s.get("source") == "winget"):
             f["conseil"] = "winget n'a rien de plus récent : tu as déjà la dernière version publiée."
         else:
             f["conseil"] = "Pas suivi par winget : mets-le à jour depuis le logiciel lui-même ou le site de l'éditeur."
+
+
+def _failles(res: dict, inv: dict) -> None:
+    """Remplit res["failles"] à partir de ce qui vient d'être cherché ; retire les données de travail (kev, suivis)."""
+    kev = (res.pop("kev", None) or {}).get("liste", [])
+    failles = croiser_kev(inv.get("logiciels", []), kev) if kev else []
+    corriger_failles(failles, res.get("logiciels") or [], res.pop("suivis", None) or [], res.get("office"))
+    res["failles"] = [f for f in failles if f["maj_disponible"] or not f.pop("via_chromium", False)]     # navigateur à jour : la faille Chromium est déjà corrigée
+    res["failles_date"] = _maintenant()
+
+
+async def rechercher_failles(etat: dict) -> None:
+    """Seulement les logiciels qui ont une faille (acquittée ou non) : y a-t-il une mise à jour ? Une source en panne laisse l'ancien résultat intact."""
+    etat["phase"] = "Mises à jour des logiciels avec faille"
+    inv = await inventaire(rafraichir=True)
+    logiciels, suivis, kev = await _winget(), await _winget("list"), await _kev()
+    maj = _lire(FICHIER_MAJ, {})
+    try:
+        office = await _office()
+    except Exception:
+        log.warning("Monitoring PC : dernière version d'Office inconnue", exc_info=True)
+        office = maj.get("office") if (maj.get("office") or {}).get("installe") == (_office_installe() or ("",))[0] else None
+    res = {**maj, "logiciels": logiciels, "office": office, "suivis": suivis, "kev": kev}
+    _failles(res, inv)
+    config.ecrire_atomique(FICHIER_MAJ, json.dumps(res, ensure_ascii=False))
 
 
 async def rechercher(etat: dict) -> None:
@@ -611,11 +683,9 @@ async def rechercher(etat: dict) -> None:
     await etape("pilotes_wu", "Pilotes (Windows Update)", _pilotes_wu())
     await etape("nvidia", "Pilote NVIDIA", _nvidia(await gpu_nvidia()))
     await etape("bios", "BIOS", _bios(inv))
+    await etape("office", "Microsoft Office", _office())
     await etape("kev", "Failles exploitées (CISA)", _kev())
-    kev = (res.pop("kev") or {}).get("liste", [])
-    res["failles"] = croiser_kev(inv.get("logiciels", []), kev) if kev else []
-    corriger_failles(res["failles"], res.get("logiciels") or [], res.pop("suivis", None) or [])
-    res["failles"] = [f for f in res["failles"] if f["maj_disponible"] or not f.pop("via_chromium", False)]     # navigateur à jour : la faille Chromium est déjà corrigée
+    _failles(res, inv)
     res["pilotes_anciens"] = [p for p in inv.get("pilotes", []) if p.get("ancien")]
     config.ecrire_atomique(FICHIER_MAJ, json.dumps(res, ensure_ascii=False))
 
@@ -1272,6 +1342,9 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
     async def post_rechercher(requete):
         return demarrer_tache("recherche", rechercher, requete["utilisateur"], "recherche des mises à jour")
 
+    async def post_rechercher_failles(requete):
+        return demarrer_tache("recherche", rechercher_failles, requete["utilisateur"], "recherche des mises à jour des logiciels avec faille")
+
     async def post_maj_ignorer(requete):
         corps = await requete.json()
         if not isinstance(corps, dict) or not isinstance(corps.get("id"), str) or not isinstance(corps.get("ignorer"), bool):
@@ -1357,6 +1430,7 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
     app.router.add_get("/api/pc/journaux/lire", get_journaux_lire)
     app.router.add_post("/api/pc/inventaire", post_inventaire)
     app.router.add_post("/api/pc/rechercher", post_rechercher)
+    app.router.add_post("/api/pc/failles/rechercher", post_rechercher_failles)
     app.router.add_post("/api/pc/installer", post_installer)
     app.router.add_post("/api/pc/acquitter", post_acquitter)
     app.router.add_post("/api/pc/maj/ignorer", post_maj_ignorer)

@@ -1,4 +1,4 @@
-"""Monitoring PC : ce que l'utilisateur a acquitté faute de mise à jour (vieux pilotes, failles d'un logiciel déjà à la dernière version).
+"""Monitoring PC : ce que l'utilisateur a acquitté faute de mise à jour (vieux pilotes) ou choisi de ne plus compter (failles).
 Un acquittement vaut pour la version (et les failles) vues ce jour-là : tout changement le fait tomber."""
 from __future__ import annotations
 
@@ -33,12 +33,17 @@ def annoter_pilotes(pilotes: list[dict], proposes: list[dict] | None) -> list[di
     return res
 
 
+def _proposee(f: dict) -> str | None:
+    """Mise à jour proposée pour cette faille (sa version, « ? » si inconnue), None s'il n'y en a pas."""
+    return (f.get("disponible") or "?") if f.get("maj_disponible") else None
+
+
 def separer_failles(failles: list[dict]) -> tuple[list[dict], list[dict]]:
-    """(à traiter, acquittées). Une faille qui a un correctif à installer n'est jamais considérée comme acquittée."""
+    """(à traiter, acquittées). Une mise à jour parue après l'acquittement fait revenir la faille ; celle qui existait déjà ce jour-là, non."""
     acquits, reste, faites = _lire()["failles"], [], []
     for f in failles:
         a = acquits.get(f.get("logiciel")) or {}
-        ok = not f.get("action") and not f.get("maj_disponible") and a.get("version") == f.get("version") and f.get("cve") in (a.get("cves") or [])
+        ok = a.get("version") == f.get("version") and f.get("cve") in (a.get("cves") or []) and _proposee(f) in (None, a.get("proposee"))
         (faites if ok else reste).append(f)
     return reste, faites
 
@@ -57,12 +62,10 @@ def acquitter(genre: str, nom: str, oui: bool, pilotes: list[dict], failles: lis
                     d["pilotes"].pop(p["appareil"], None)
     elif genre == "faille":
         groupe = [f for f in failles if f.get("logiciel") == nom]
-        if oui and any(f.get("action") or f.get("maj_disponible") for f in groupe):
-            raise ValueError("Une mise à jour existe : installe-la plutôt.")
         if groupe:
             noms = [nom]
             if oui:
-                d["failles"][nom] = {"version": groupe[0].get("version"), "cves": sorted(f["cve"] for f in groupe)}
+                d["failles"][nom] = {"version": groupe[0].get("version"), "cves": sorted(f["cve"] for f in groupe), "proposee": _proposee(groupe[0])}
             else:
                 d["failles"].pop(nom, None)
     if not noms:

@@ -66,7 +66,7 @@
   .logo { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; flex: none;
     background: linear-gradient(135deg, var(--violet), var(--cyan)); box-shadow: 0 0 24px -4px color-mix(in srgb, var(--violet) 80%, transparent); }
   .titre { min-width: 0; flex: 1 1 0; }   /* c'est le titre (tronqué « … ») qui cède la place, jamais la barre des pages ni le bouton */
-  .titre b { display: block; font-size: 17px; letter-spacing: -.01em; font-stretch: 88%; }
+  .titre b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 17px; letter-spacing: -.01em; font-stretch: 88%; }
   .titre span { display: block; color: var(--muted); font-size: 12.5px; font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; flex: none; }
   .actions button { white-space: nowrap; }
@@ -282,7 +282,7 @@
   #explorateur .ligne { align-items: flex-start; } #explorateur .point { margin-top: 6px; } #explorateur pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 var(--mono); color: var(--muted); margin: 6px 0; max-height: 180px; overflow: auto; }
   #explorateur details summary { cursor: pointer; color: var(--cyan); font-size: 12px; width: fit-content; }
   .legende small { color: var(--muted); font-family: var(--mono); font-size: 11px; }
-  #voile-theme .verre { max-width: 640px; width: 100%; } .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin: 16px 0; }
+  #voile-theme .verre { max-width: 700px; width: 100%; max-height: calc(100vh - 40px); overflow-y: auto; } .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin: 16px 0; }
   .themes button { display: grid; justify-items: start; gap: 4px; padding: 14px; text-align: left; } .themes button.actif { outline: 2px solid var(--cyan); } .themes small { font-weight: 400; opacity: .8; }
   .themes i { display: flex; gap: 5px; margin-bottom: 4px; } .themes i span { width: 18px; height: 18px; border-radius: 50%; }
   header .actions { margin-top: 0; } @media (max-width: 860px) { header .actions { flex: 1 1 100%; justify-content: flex-start; } header .actions button { padding: 7px 10px; font-size: 12px; } }
@@ -291,10 +291,72 @@
   #onglets { padding-bottom: 18px; } #capteurs-activer:empty { display: none; }
   .anneau svg, .jauge svg { overflow: visible; } .jauge { align-content: start; } .ligne > .mono { font-size: 13px; white-space: nowrap; }
   html:is([data-theme="matrix"], [data-theme="ambre"]) #onglets button { padding-inline: 10px; font-size: 12.5px; }
+  /* Décors des thèmes. Animations légères : pluie à 10 images/s, le reste déplacé par la carte graphique ; html[data-fige] les coupe. */
+  #decor { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+  html[data-fige] :is(*, *::before, *::after), html[data-fige] *::before, html[data-fige] *::after, html[data-fige]::after { animation: none !important; }
+  html:is([data-theme="matrix"], [data-theme="ambre"], [data-theme="cyberpunk"], [data-theme="rouge"]) { --verre: linear-gradient(rgb(var(--encre) / .06), rgb(var(--encre) / .015)), color-mix(in srgb, var(--bg) 84%, transparent); }
+  html:is([data-theme="matrix"], [data-theme="ambre"], [data-theme="cyberpunk"], [data-theme="rouge"]) header { -webkit-backdrop-filter: none; backdrop-filter: none; background: color-mix(in srgb, var(--bg) 90%, transparent); }
+  html:is([data-theme="matrix"], [data-theme="ambre"], [data-theme="cyberpunk"]) :is(.anneau, .jauge) svg { -webkit-mask: repeating-conic-gradient(#000 0 5deg, transparent 5deg 7.2deg); mask: repeating-conic-gradient(#000 0 5deg, transparent 5deg 7.2deg); }
+  html:is([data-theme="matrix"], [data-theme="ambre"], [data-theme="cyberpunk"]) :is(.anneau, .jauge) .valeur { filter: drop-shadow(0 0 3px currentColor); }
+  html:is([data-theme="matrix"], [data-theme="ambre"], [data-theme="cyberpunk"], [data-theme="rouge"]) .barre { border-radius: 0; -webkit-mask: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 9px); mask: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 9px); }
+  html:is([data-theme="matrix"], [data-theme="ambre"], [data-theme="cyberpunk"], [data-theme="rouge"]) :is(.badge, .pastille, .compte, .tri button, .legende button) { border-radius: 2px !important; }
+  @keyframes clignote { 50% { opacity: 0; } }
+  /* Matrix : pluie de caractères, curseur, cadres pointillés */
+  html[data-theme="matrix"] #decor { opacity: .6; }
+  html[data-theme="matrix"] .verre { border-style: dashed; } html[data-theme="matrix"] .titre b::after { content: "█"; margin-left: 6px; font-weight: 400; animation: clignote 1.1s steps(1) infinite; }
+  html[data-theme="matrix"] #onglets button.actif { background: var(--accent); color: var(--sur-accent); }
+  html[data-theme="matrix"] tbody tr:hover, html[data-theme="matrix"] .ligne:hover { background: rgb(var(--encre) / .08); }
+  /* Terminal : écran bombé, titres et onglets en vidéo inversée, cadres doubles */
+  html[data-theme="ambre"] .verre { border: 3px double rgb(var(--encre) / .42); }
+  html[data-theme="ambre"] body { background: radial-gradient(90% 80% at 50% 40%, #241401, var(--bg) 75%) fixed; }
+  html[data-theme="ambre"] .carte h2 { width: fit-content; padding: 1px 10px; background: var(--accent); color: var(--bg); text-shadow: none; margin-bottom: 8px; } html[data-theme="ambre"] .carte h2.mauvais { background: var(--bad); } html[data-theme="ambre"] .carte h2::before { content: none; }
+  html[data-theme="ambre"] #onglets button.actif { background: var(--text); color: var(--bg); } html[data-theme="ambre"] .titre b { text-transform: uppercase; letter-spacing: .12em; }
+  html[data-theme="ambre"] body::after { box-shadow: inset 0 0 110px 0 rgba(0,0,0,.5); }
+  html[data-theme="ambre"]::after { content: ""; position: fixed; left: 0; right: 0; top: -22vh; height: 22vh; z-index: 69; pointer-events: none; background: linear-gradient(transparent, rgb(var(--encre) / .07)); animation: balayage 7s linear infinite; }
+  @keyframes balayage { to { transform: translateY(124vh); } }
+  /* Cyberpunk : soleil et sol quadrillé, coins coupés, bouton biseauté */
+  html[data-theme="cyberpunk"] body { background: linear-gradient(#0b0314, #1c0636 60%, #3d0b4e) fixed; }
+  html[data-theme="cyberpunk"] body::before { inset: auto -60% 0; height: 46vh; transform: perspective(340px) rotateX(58deg); transform-origin: bottom; background: linear-gradient(rgb(255 46 136 / .55) 2px, transparent 2px) 0 0 / 100% 46px, linear-gradient(90deg, rgb(0 240 255 / .45) 2px, transparent 2px) 50% 0 / 64px 100%;
+    -webkit-mask: linear-gradient(transparent, #000 70%); mask: linear-gradient(transparent, #000 70%); opacity: .8; }
+  html[data-theme="cyberpunk"] body::after { content: ""; position: fixed; z-index: 0; pointer-events: none; left: calc(50% - 190px); bottom: 2vh; width: 380px; height: 380px; border-radius: 50%; background: linear-gradient(#fcee0a, #ff2e88 60%, #b026ff); opacity: .38; --bandes: linear-gradient(#000 45%, transparent 45% 47%, #000 47% 55%, transparent 55% 58%, #000 58% 66%, transparent 66% 70%, #000 70% 78%, transparent 78% 84%, #000 84% 90%, transparent 90%); -webkit-mask: var(--bandes); mask: var(--bandes); }
+  html[data-theme="cyberpunk"] .verre { clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 18px 100%, 0 calc(100% - 18px)); border-radius: 0; }
+  html[data-theme="cyberpunk"] .verre:not(.alerte) { background: linear-gradient(225deg, var(--cyan) 14.4px, transparent 15px), linear-gradient(45deg, var(--accent) 14.4px, transparent 15px), var(--verre); background-origin: border-box; }
+  html[data-theme="cyberpunk"] .voile .verre { background: rgb(var(--bulle)); } html[data-theme="cyberpunk"] :is(.score, .verre[data-aller]):focus-visible { outline-offset: -4px; }
+  html[data-theme="cyberpunk"] button.principal { clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); padding-inline: 20px; background: var(--warn); color: #14051f; }
+  html[data-theme="cyberpunk"] #onglets button.actif { background: transparent; border-color: transparent; border-bottom: 2px solid var(--cyan); color: var(--cyan); text-shadow: 0 0 12px var(--cyan); }
+  html[data-theme="cyberpunk"] .carte h2 { text-shadow: 0 0 14px rgb(255 46 136 / .7); } html[data-theme="cyberpunk"] :is(.anneau .centre b, .jauge .chiffre, .resume b) { text-shadow: 2px 0 rgb(255 46 136 / .75), -2px 0 rgb(0 240 255 / .6); }
+  /* Red Team : radar, viseurs aux coins, bande de danger */
+  html[data-theme="rouge"] { --rayon: 0px; } html[data-theme="rouge"] .verre:not(.alerte) { --t: linear-gradient(var(--accent) 0 0); background: var(--t) 0 0 / 20px 2px no-repeat, var(--t) 0 0 / 2px 20px no-repeat, var(--t) 100% 0 / 20px 2px no-repeat, var(--t) 100% 0 / 2px 20px no-repeat,
+    var(--t) 0 100% / 20px 2px no-repeat, var(--t) 0 100% / 2px 20px no-repeat, var(--t) 100% 100% / 20px 2px no-repeat, var(--t) 100% 100% / 2px 20px no-repeat, var(--verre); background-origin: border-box; }
+  html[data-theme="rouge"] .voile .verre { background: rgb(var(--bulle)); }
+  html[data-theme="rouge"] body::before { inset: auto -18vmin -18vmin auto; width: 80vmin; height: 80vmin; border-radius: 50%; filter: none; opacity: .5; animation: none;
+    background: linear-gradient(90deg, transparent calc(50% - .5px), var(--accent) 0 calc(50% + .5px), transparent 0), linear-gradient(transparent calc(50% - .5px), var(--accent) 0 calc(50% + .5px), transparent 0), radial-gradient(circle at 68% 30%, #ff8090 0 4px, transparent 5px), radial-gradient(circle at 36% 62%, #ff8090 0 3px, transparent 4px), radial-gradient(circle at 28% 34%, #ff8090 0 3px, transparent 4px), repeating-radial-gradient(circle closest-side, transparent 0 calc(25% - 1px), var(--accent) calc(25% - 1px) 25%); }
+  html[data-theme="rouge"] body::after { content: ""; position: fixed; z-index: 0; pointer-events: none; right: -18vmin; bottom: -18vmin; width: 80vmin; height: 80vmin; border-radius: 50%; background: conic-gradient(transparent 285deg, rgb(255 31 61 / .38)); animation: tourne 6s linear infinite; }
+  html[data-theme="rouge"] header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -5px; height: 5px; background: repeating-linear-gradient(-45deg, var(--accent) 0 12px, #1a0508 12px 24px); }
+  html[data-theme="rouge"] #onglets { padding-top: 20px; } html[data-theme="rouge"] #onglets button.actif { background: #c8102c; color: #fff; border-color: transparent; } html[data-theme="rouge"] .carte h2::before { content: ""; width: 9px; height: 9px; background: var(--accent); transform: rotate(45deg); flex: none; }
+  /* Jour : plan d'atelier, papier millimétré et encre bleue */
+  html[data-theme="jour"] { --rayon: 8px; --verre: #fff; --verre-bord: rgb(28 60 140 / .3); --ombre: 4px 4px 0 rgb(28 60 140 / .13); --flou: none; }
+  html[data-theme="jour"] body { background: linear-gradient(rgb(28 70 170 / .13) 1px, transparent 1px) 0 0 / 100% 100px, linear-gradient(90deg, rgb(28 70 170 / .13) 1px, transparent 1px) 0 0 / 100px 100%, linear-gradient(rgb(28 70 170 / .06) 1px, transparent 1px) 0 0 / 100% 20px, linear-gradient(90deg, rgb(28 70 170 / .06) 1px, transparent 1px) 0 0 / 20px 100%, var(--bg); }
+  html[data-theme="jour"] body::before { display: none; } html[data-theme="jour"] header { background: rgb(255 255 255 / .93); -webkit-backdrop-filter: none; backdrop-filter: none; border-bottom: 2px solid #1c3c8c; }
+  html[data-theme="jour"] .carte h2:not(.mauvais) { color: #1c3c8c; } html[data-theme="jour"] #onglets button.actif { background: #1c3c8c; color: #fff; }
+  html[data-theme="jour"] .alerte { background: #fff0f2; } html[data-theme="jour"] :is(.anneau, .jauge) .valeur { filter: none; } html[data-theme="jour"] .point { box-shadow: none; }
+  /* Choix du thème : une miniature de chacun */
+  .themes .vignette { position: relative; display: block; width: 100%; height: 74px; margin: 0 0 6px; overflow: hidden; border-radius: 6px; }
+  .themes .vignette span { position: absolute; border-radius: 0; width: auto; height: auto; }
+  .themes .vignette .rond { left: 12px; top: 15px; width: 44px; height: 44px; border-radius: 50%; -webkit-mask: radial-gradient(circle, transparent 14px, #000 15px); mask: radial-gradient(circle, transparent 14px, #000 15px); }
+  .themes .vignette .trait { left: 70px; height: 7px; }
+  [data-theme-choix="aurore"] .vignette { background: radial-gradient(60% 90% at 10% 10%, #8b6cff99, transparent), radial-gradient(50% 90% at 95% 0, #29c8ff88, transparent), radial-gradient(60% 80% at 70% 110%, #ff5b1f99, transparent); }
+  [data-theme-choix="matrix"] .vignette { background: repeating-linear-gradient(90deg, transparent 0 9px, #00ff6630 9px 11px); }
+  [data-theme-choix="ambre"] .vignette { background: repeating-linear-gradient(#0008 0 2px, transparent 2px 4px), radial-gradient(#4a2c00, transparent 90%); }
+  [data-theme-choix="cyberpunk"] .vignette { background: linear-gradient(#ff2e8880 1px, transparent 1px) 0 0 / 100% 12px, linear-gradient(90deg, #00f0ff55 1px, transparent 1px) 0 0 / 16px 100%, radial-gradient(circle at 82% 70%, #fcee0a 0, #ff2e88 26px, transparent 27px); }
+  [data-theme-choix="rouge"] .vignette { background: repeating-radial-gradient(circle at 90% 100%, transparent 0 17px, #ff1f3d88 17px 18px); }
+  [data-theme-choix="jour"] .vignette { background: linear-gradient(#1c46aa33 1px, transparent 1px) 0 0 / 100% 12px, linear-gradient(90deg, #1c46aa33 1px, transparent 1px) 0 0 / 12px 100%, #fff; }
+  .choix-anime { display: flex; gap: 8px; align-items: center; justify-content: center; margin: 0 0 16px; font-size: 13px; cursor: pointer; }
 </style>
-<script>try { const th = localStorage.getItem("theme"); if (th) document.documentElement.dataset.theme = th; } catch {}</script>
+<script>try { const th = localStorage.getItem("theme"); if (th) document.documentElement.dataset.theme = th; if (localStorage.getItem("fige")) document.documentElement.setAttribute("data-fige", ""); } catch {}</script>
 </head>
 <body>
+<canvas id="decor" aria-hidden="true"></canvas>
 <div class="app">
   <header>
     <a class="logo" id="lien-accueil" href="./" title="Accueil du site" aria-label="Accueil du site"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></a>
@@ -389,7 +451,7 @@
   <p class="sous">Dis en une phrase ce qui ne va pas, relis, puis envoie ce texte à la personne qui t'a donné Monitoring PC. Ton nom, celui du PC et tes adresses ont été retirés ; vérifie quand même et efface ce que tu veux. <b>Rien n'est envoyé tout seul.</b></p>
   <textarea id="texte-rapport" aria-label="Rapport à relire" spellcheck="false"></textarea>
   <div class="actions"><button class="principal" id="b-copier-rapport">Copier le texte</button><a class="bouton" href="https://github.com/wane-zaza/monitoring-pc/issues/new" target="_blank" rel="noopener noreferrer" title="Visible par tout le monde ; il faut un compte GitHub">Ouvrir GitHub (public)</a><button id="b-fermer-rapport">Fermer</button></div></div></div>
-<div class="voile" id="voile-theme" role="dialog" aria-modal="true" aria-labelledby="titre-theme"><div class="verre"><h2 id="titre-theme" style="margin-top:0">Choisis un thème</h2><div class="themes" id="themes"></div><button id="b-fermer-theme">Fermer</button></div></div>
+<div class="voile" id="voile-theme" role="dialog" aria-modal="true" aria-labelledby="titre-theme"><div class="verre"><h2 id="titre-theme" style="margin-top:0">Choisis un thème</h2><div class="themes" id="themes"></div><label class="choix-anime"><input type="checkbox" id="anime"> Décors animés</label><button id="b-fermer-theme">Fermer</button></div></div>
 <div class="voile" id="voile-maj" role="dialog" aria-modal="true" aria-labelledby="titre-maj"><div class="verre" id="confirmer-maj"></div></div>
 <div class="voile" id="voile-accueil" role="dialog" aria-modal="true" aria-label="Bienvenue"><div class="verre" id="accueil"></div></div>
 <div class="voile" id="voile-connexion"><div class="verre"><h2 style="margin-top:0">Connexion nécessaire</h2>
@@ -511,13 +573,37 @@ function equiperListe(lignes, cle) {
 }
 
 // ---- thèmes : variables CSS de html[data-theme], retenu sur ce PC
-const THEMES = [["aurore", "Aurore", "Verre et lumières", "#0d0b1c", "#eef0f7", "#8b6cff", "#29c8ff", "#ff5b1f"], ["matrix", "Matrix", "Hacker, vert sur noir", "#020602", "#b9ffca", "#00ff66", "#00803a", "#f0f04d"],
-  ["ambre", "Terminal", "Vieil écran ambre", "#0c0700", "#ffcf87", "#ffb52e", "#a85c00", "#c8e06a"], ["cyberpunk", "Cyberpunk", "Néons et grille", "#0b0314", "#f3e9ff", "#00f0ff", "#ff2e88", "#fcee0a"],
-  ["rouge", "Red Team", "Rouge sur noir", "#0a0203", "#f7e8e8", "#ff1f3d", "#8f0d22", "#ffb020"], ["jour", "Jour", "Clair, pour le plein soleil", "#eef1f8", "#1a2036", "#6a49f2", "#0b72ad", "#d9480f"]];
+const THEMES = [["aurore", "Aurore", "Verre et lumières", "#0d0b1c", "#eef0f7", "#8b6cff", "#29c8ff", "#ff5b1f"], ["matrix", "Matrix", "Pluie de code", "#020602", "#b9ffca", "#00ff66", "#00803a", "#f0f04d"],
+  ["ambre", "Terminal", "Vieil écran à tube", "#0c0700", "#ffcf87", "#ffb52e", "#a85c00", "#c8e06a"], ["cyberpunk", "Cyberpunk", "Soleil néon et grille", "#0b0314", "#f3e9ff", "#00f0ff", "#ff2e88", "#fcee0a"],
+  ["rouge", "Red Team", "Radar et viseurs", "#0a0203", "#f7e8e8", "#ff1f3d", "#8f0d22", "#ffb020"], ["jour", "Jour", "Plan d'atelier, clair", "#eef1f8", "#1a2036", "#6a49f2", "#0b72ad", "#d9480f"]];
 const theme = () => document.documentElement.dataset.theme || "aurore";
 function rendreThemes() {
-  $("#themes").innerHTML = THEMES.map(([cle, nom, detail, fond, texte, ...c]) => `<button class="${cle === theme() ? "actif" : ""}" aria-pressed="${cle === theme()}" data-theme-choix="${cle}" style="background:${fond}; color:${texte}"><i>${c.map(x => `<span style="background:${x}"></span>`).join("")}</i><b>${nom}</b><small>${detail}</small></button>`).join("");
+  $("#themes").innerHTML = THEMES.map(([cle, nom, detail, fond, texte, ...c]) => `<button class="${cle === theme() ? "actif" : ""}" aria-pressed="${cle === theme()}" data-theme-choix="${cle}" style="background:${fond}; color:${texte}"><i class="vignette"><span class="rond" style="background:conic-gradient(${c[0]} 75%, ${texte}33 0)"></span>${c.map((x, k) => `<span class="trait" style="background:${x}; top:${17 + k * 16}px; right:${14 + k * 18}px"></span>`).join("")}</i><b>${nom}</b><small>${detail}</small></button>`).join("");
+  $("#anime").checked = !FIGE();
 }
+// Décor dessiné derrière la page : pluie (Matrix) ou étoiles (Aurore). Rien ne bouge si la fenêtre est cachée ou si les animations sont coupées.
+const FIGE = () => document.documentElement.hasAttribute("data-fige") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+let minuteurDecor;
+function lancerDecor() {
+  clearInterval(minuteurDecor);
+  const c = $("#decor"), x = c.getContext("2d"), l = c.width = innerWidth, h = c.height = innerHeight;
+  if (theme() === "aurore") for (let k = l * h / 9000; k > 0; k--) { x.fillStyle = `rgb(255 255 255 / ${(.15 + Math.random() * .5).toFixed(2)})`; x.fillRect(Math.random() * l, Math.random() * h, Math.random() < .12 ? 2 : 1, 1); }
+  if (theme() !== "matrix") return;
+  const PAS = 18, SIGNES = "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉ0123456789", signe = () => SIGNES[Math.random() * SIGNES.length | 0], gouttes = Array.from({ length: Math.ceil(l / PAS) }, () => Math.random() * -60 | 0);
+  x.font = "15px Consolas, monospace";
+  const dessiner = () => {
+    x.globalCompositeOperation = "destination-out"; x.fillStyle = "rgb(0 0 0 / .09)"; x.fillRect(0, 0, l, h); x.globalCompositeOperation = "source-over";
+    gouttes.forEach((y, k) => {
+      x.fillStyle = "rgb(0 255 102 / .55)"; x.fillText(signe(), k * PAS, (y - 1) * PAS); x.fillStyle = "rgb(214 255 224 / .8)"; x.fillText(signe(), k * PAS, y * PAS);
+      gouttes[k] = y * PAS > h && Math.random() > .95 ? 0 : y + 1;
+    });
+  };
+  for (let k = 0; k < 90; k++) dessiner();
+  if (!FIGE()) minuteurDecor = setInterval(() => document.hidden || dessiner(), 100);
+}
+let attenteDecor; addEventListener("resize", () => { clearTimeout(attenteDecor); attenteDecor = setTimeout(lancerDecor, 300); });
+lancerDecor();
+$("#anime").addEventListener("change", e => { document.documentElement.toggleAttribute("data-fige", !e.target.checked); try { localStorage.setItem("fige", e.target.checked ? "" : "1"); } catch {} lancerDecor(); });
 const fermerTheme = () => { if ($("#voile-theme").classList.contains("ouvert")) { $("#voile-theme").classList.remove("ouvert"); $("#b-theme").focus(); } };
 $("#b-theme").addEventListener("click", () => { rendreThemes(); $("#voile-theme").classList.add("ouvert"); $("#themes .actif")?.focus(); });
 $("#b-fermer-theme").addEventListener("click", fermerTheme);
@@ -525,7 +611,7 @@ $("#voile-theme").addEventListener("click", e => {
   if (e.target.id === "voile-theme") return fermerTheme();
   const b = e.target.closest("[data-theme-choix]"); if (!b) return;
   document.documentElement.dataset.theme = b.dataset.themeChoix; try { localStorage.setItem("theme", b.dataset.themeChoix); } catch {}
-  rendreThemes(); $("#themes .actif").focus();
+  rendreThemes(); lancerDecor(); $("#themes .actif").focus();
 });
 
 // ---- onglets
@@ -683,11 +769,15 @@ function actionPilote(p) {
 document.addEventListener("click", async ev => {
   const b = ev.target.closest("[data-pil]"); if (!b || b.disabled) return;
   const a = b.dataset.pil, nom = b.dataset.nom, genre = b.dataset.genre || "pilote";
+  if (b.dataset.sur && b.dataset.ok !== "1") {
+    const avant = b.textContent; b.dataset.ok = "1"; b.textContent = b.dataset.sur;
+    setTimeout(() => { b.dataset.ok = ""; b.textContent = avant; }, 5000); return;
+  }
   b.disabled = true;
   try {
-    const r = a === "chercher" ? await poster("/api/pc/rechercher") : a === "installer" ? await poster("/api/pc/installer", { type: "pilotes", ids: [nom] }) : await poster("/api/pc/acquitter", { genre, nom, oui: a === "acquitter" });
+    const r = a === "chercher" ? await poster("/api/pc/rechercher") : a === "chercher-failles" ? await poster("/api/pc/failles/rechercher") : a === "installer" ? await poster("/api/pc/installer", { type: "pilotes", ids: [nom] }) : await poster("/api/pc/acquitter", { genre, nom, oui: a === "acquitter" });
     toast(r.message || "Recherche lancée (1 à 3 min).");
-    if (a === "chercher" || a === "installer") suivre(); else await charger();
+    if (a.startsWith("chercher") || a === "installer") suivre(); else await charger();
     rendreBouton(b);
   } catch (e) { toast("Erreur : " + e.message); b.disabled = false; }
 });
@@ -821,14 +911,16 @@ function rendreMaj() {
   const inst = ETAT.taches?.installation?.en_cours ? ETAT.taches.installation : {};
   const boutonMaj = (id, sensible) => { const actif = inst.actifs?.includes(id), attend = inst.file?.includes(id);
     return `<button class="petit" data-id="${esc(id)}"${sensible ? ' data-sensible="1"' : ""}${actif || attend ? " disabled" : ""}>${actif ? "En cours…" : attend ? "En attente" : "Mettre à jour"}</button>`; };
+  const acquittees = parLogiciel(m.failles_acquittees), chercheF = ETAT.taches?.recherche?.en_cours;
+  const chercherFailles = `<div class="actions" style="margin-top:12px"><button class="petit" data-pil="chercher-failles"${chercheF ? " disabled" : ""}>${chercheF ? "Recherche en cours…" : "Rechercher leurs mises à jour"}</button><small class="vide">Dernière recherche : ${esc(m.failles_date || m.date)}</small></div>`;
+  const ligneFaille = (g, acq) => `<div class="ligne"><span class="point ${acq ? "info" : g.action ? "mauvais" : "moyen"}"></span><div class="texte"><b>${esc(g.logiciel)}</b> ${esc(g.version)}${g.disponible ? ` → <span class="bon">${esc(g.disponible)}</span>` : ""}
+      <small>${g.cves.map(c => `<span title="${esc(c.nom + " (ajoutée le " + c.ajoutee + ")")}">${esc(c.cve)}</span>`).join(", ")}${g.conseil ? " — " + esc(g.conseil) : ""}${g.sensible ? ` — ⚠ ${esc(g.sensible)}` : ""}</small></div>
+    ${g.action === "winget" ? boutonMaj(g.id_winget, g.sensible) : g.action === "office" ? `<button class="petit" data-office="1">Mettre à jour Office</button>` : `<span class="badge info">${g.maj_disponible ? "mise à jour dispo" : "rien à installer"}</span>`}
+    <button class="petit" data-pil="${acq ? "annuler" : "acquitter"}" data-genre="faille" data-nom="${esc(g.logiciel)}"${!acq && g.maj_disponible ? ' data-sur="Sûr ? Un correctif existe"' : ""}>${acq ? "Annuler l'acquittement" : "Acquitter"}</button></div>`;
   poser($("#maj"), `<div style="display:grid; gap:18px">
     ${failles.length ? `<div class="verre carte alerte"><h2 class="mauvais">Failles activement exploitées sur ton PC</h2><p class="sous">Catalogue CISA des failles exploitées (2 dernières années). Ta version n'est pas forcément touchée : la mise à jour est la correction.</p>
-      ${failles.map(g => `<div class="ligne"><span class="point ${g.action ? "mauvais" : "moyen"}"></span><div class="texte"><b>${esc(g.logiciel)}</b> ${esc(g.version)}${g.disponible ? ` → <span class="bon">${esc(g.disponible)}</span>` : ""}
-          <small>${g.cves.map(c => `<span title="${esc(c.nom + " (ajoutée le " + c.ajoutee + ")")}">${esc(c.cve)}</span>`).join(", ")}${g.conseil ? " — " + esc(g.conseil) : ""}${g.sensible ? ` — ⚠ ${esc(g.sensible)}` : ""}</small></div>
-        ${g.action === "winget" ? boutonMaj(g.id_winget, g.sensible)
-          : g.action === "office" ? `<button class="petit" data-office="1">Mettre à jour Office</button>`
-          : `<span class="badge info">${g.maj_disponible ? "mise à jour dispo" : "rien à installer"}</span>${g.maj_disponible ? "" : ` <button class="petit" data-pil="acquitter" data-genre="faille" data-nom="${esc(g.logiciel)}">Acquitter</button>`}`}</div>`).join("")}</div>` : ""}
-    ${(m.failles_acquittees || []).length ? carte("Failles acquittées", parLogiciel(m.failles_acquittees).map(g => `<div class="ligne"><span class="point info"></span><div class="texte">${esc(g.logiciel)} ${esc(g.version)}<small>${g.cves.map(c => esc(c.cve)).join(", ")}</small></div><button class="petit" data-pil="annuler" data-genre="faille" data-nom="${esc(g.logiciel)}">Annuler</button></div>`).join(""), "Aucune version plus récente n'existait. Elles reviennent dès que la version change, qu'une nouvelle faille sort ou qu'un correctif paraît.") : ""}
+      ${failles.map(g => ligneFaille(g, false)).join("")}${chercherFailles}</div>` : ""}
+    ${acquittees.length ? carte("Failles acquittées", acquittees.map(g => ligneFaille(g, true)).join("") + chercherFailles, "Elles ne comptent plus dans la note, mais leurs mises à jour sont toujours recherchées. Elles reviennent si la version change, si une nouvelle faille sort ou si une nouvelle mise à jour paraît.") : ""}
     <div class="verre carte"><div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:flex-start">
       <div><h2>Logiciels (${log.length})</h2><p class="sous">Recherche du ${esc(m.date)} via winget. Une fenêtre Windows (UAC) peut s'ouvrir pour certains logiciels : accepte-la sur le PC.</p></div>
       ${hors ? `<button class="principal" id="b-tout">Tout mettre à jour (${hors})</button>` : ""}</div>

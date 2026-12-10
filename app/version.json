@@ -1,6 +1,9 @@
 {
-  "version": "1.4.1",
+  "version": "1.5.0",
   "nouveautes": [
+    "Thèmes refaits : pluie de code, écran à tube, soleil néon, radar, plan d'atelier",
+    "Failles : les mises à jour sont recherchées même après un acquittement, et toutes les failles peuvent être acquittées",
+    "Office : comparé à la dernière version publiée par Microsoft",
     "Onglet Disques : le dépannage « Analyser et réparer » est de retour, pour chaque lecteur",
     "Six thèmes au choix, dont Matrix, Terminal et Cyberpunk (bouton « Thème »)",
     "Tous les journaux Windows lus et expliqués en français simple",
