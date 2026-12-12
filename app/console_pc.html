@@ -253,6 +253,7 @@
   /* Supervision : sous-scores, seuils, incidents, activité */
   .sous-scores { display: grid; gap: 7px; width: 100%; margin: 12px 0 4px; }
   .sous-scores > div { display: grid; grid-template-columns: 70px 1fr 30px; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+  .sous-scores .plafond { margin: 4px 0 0; color: var(--warn); font-size: 12.5px; text-align: center; }
   .sous-scores b { font-family: var(--mono); font-weight: 500; color: var(--text); text-align: right; }
   .seuils-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px 18px; }
   .seuils-form label { display: flex; justify-content: space-between; gap: 10px; align-items: center; font-size: 13px; }
@@ -683,7 +684,10 @@ function rendreApercu() {
   $("#sous-titre").textContent = [inv.machine?.nom, inv.systeme?.nom, inv.systeme?.build && "build " + inv.systeme.build, ETAT.application_maj && "Monitoring PC " + ETAT.application_maj.version].filter(Boolean).join(" · ");
   $("#score-chiffre").textContent = s.score; $("#score-niveau").textContent = s.niveau; anneau(s.score);
   const sousScore = (nom, x) => `<div><span>${nom}</span><div class="barre"><span style="width:${x.score}%; background:${x.score >= 90 ? "var(--good)" : x.score >= 75 ? "var(--cyan)" : x.score >= 50 ? "var(--warn)" : "var(--bad)"}"></span></div><b>${x.score}</b></div>`;
-  poser($("#sous-scores"), s.materiel ? sousScore("Matériel", s.materiel) + sousScore("Logiciel", s.logiciel) : "");
+  // Note bloquée par un problème urgent : sans cette ligne, 60 avec 85 et 94 en dessous ressemble à une erreur de calcul.
+  const urgents = [...new Set((s.pertes || []).filter(p => p.urgence === "urgent").map(p => p.critere))];
+  poser($("#sous-scores"), (s.materiel ? sousScore("Matériel", s.materiel) + sousScore("Logiciel", s.logiciel) : "")
+    + (s.plafond ? `<p class="plafond">Note bloquée à ${s.plafond} tant que ce problème urgent n'est pas réglé : ${esc(urgents.join(", ") || "voir le détail")}.</p>` : ""));
   const nbJ = (e.journal?.categories || []).filter(g => g.materiel).reduce((t, g) => t + (g.nouveaux ?? g.nombre), 0), nbO = (e.ouverts || []).length;
   $("#nb-journal").hidden = !nbJ; $("#nb-journal").textContent = nbJ;
   $("#nb-incidents").hidden = !nbO; $("#nb-incidents").textContent = nbO;

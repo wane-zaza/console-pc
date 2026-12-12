@@ -1,6 +1,7 @@
 {
-  "version": "1.5.0",
+  "version": "1.5.1",
   "nouveautes": [
+    "Vue d'ensemble : quand un problème urgent bloque la note à 60, la page dit lequel",
     "Thèmes refaits : pluie de code, écran à tube, soleil néon, radar, plan d'atelier",
     "Failles : les mises à jour sont recherchées même après un acquittement, et toutes les failles peuvent être acquittées",
     "Office : comparé à la dernière version publiée par Microsoft",
