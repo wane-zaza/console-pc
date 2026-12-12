@@ -69,8 +69,10 @@ def avis(disques: list[dict], journal: dict | None, smart: dict | None = None) -
         if d.get("sante") not in (None, "", "Healthy", "Unknown"):
             tout.insert(0, ("critique", f"Windows le signale « {d['sante']} »"))
         lu = bool(mesures and (mesures.get("attributs") or mesures.get("predit") is not None or mesures.get("usure") is not None))
+        attributs = (mesures or {}).get("attributs") if isinstance((mesures or {}).get("attributs"), dict) else {}
         res[i] = {"nom": d.get("nom"), "niveau": pire(tout) or ("ok" if lu else "inconnu"), "raisons": [r for _, r in tout], "smart": pire(motifs), "lu": lu,
-                  "heures": (mesures or {}).get("heures")}
+                  "heures": (mesures or {}).get("heures"), "secteurs": sum(int(attributs.get(k) or 0) for k in ("5", "197", "198")),
+                  "windows": d.get("sante") not in (None, "", "Healthy", "Unknown")}
     return res
 
 

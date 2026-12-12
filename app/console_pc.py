@@ -365,7 +365,7 @@ async def noter() -> None:
         note = score(await inventaire(), lire_maj(), await direct(detail=False), journal, sup.etat_internet(), constats)
         bilan_pc.noter(note)
         for a in note["avis_disques"].values():
-            sup.condition("disque_panne:" + str(a["nom"]), a["niveau"] == "critique", "grave", "Disque près de la panne", f"{a['nom']} : {', '.join(a['raisons'])}. Sauvegarde-le maintenant.", suite=1)
+            sup.condition("disque_panne:" + str(a["nom"]), a["niveau"] == "critique" and not a.get("acquitte"), "grave", "Disque près de la panne", f"{a['nom']} : {', '.join(a['raisons'])}. Sauvegarde-le maintenant.", suite=1)
 
 
 async def _boucle_mesures(histo: list) -> None:
@@ -1091,11 +1091,26 @@ def score(inv: dict | None, maj: dict | None, d: dict | None, journal: dict | No
             if (disque.get("temp_c") or 0) >= s_["disque_c"]:
                 perdre(3, "matériel", f"Disque « {disque['nom']} » à {disque['temp_c']:.0f} °C.", "Températures", "capteurs", f"disque_chaud:{disque['nom']}")
     avis = disques_pc.avis((inv or {}).get("disques") or [], journal)
+    # Disque mourant acquitté (« je sais, je m'en occupe ») : ni ses points ni le blocage de la note ; il reste affiché dans l'onglet Disques.
+    for i, r in acquits_pc.disques_acquittes(avis).items():
+        avis[i]["acquitte"] = r["date"]
     pertes += sup.pertes_supervision(journal, internet, d, s_) + securite_pc.pertes(constats) + disques_pc.pertes(avis)
     pannes = {p["cle"].replace("disque_panne:", "disque_sante:") for p in pertes if p["cle"].startswith("disque_panne:")}
     pertes = [p for p in pertes if p["cle"] not in pannes]               # un disque mourant = une seule ligne (la plus précise), pas deux
+    sains = {a["nom"] for a in avis.values() if not a.get("acquitte") and a["niveau"] in ("critique", "surveiller")}
+    acquittes = {a["nom"] for a in avis.values() if a.get("acquitte")} - sains
+    pertes = [p for p in pertes if not (p["cle"].startswith(("disque_panne:", "disque_sante:", "disque_use:", "ssd_use:")) and p["cle"].split(":", 1)[1] in acquittes)]
+    g = next((x for x in (journal or {}).get("categories", []) if x["categorie"] == "disque"), None)
+    if g and acquittes:          # erreurs du journal : seule la part des disques NON acquittés compte encore
+        total = sum(o["fois"] for o in g.get("objets") or []) or 1
+        reste = sum(o["fois"] for o in g.get("objets") or [] if o["nom"] not in {f"Disque n°{i}" for i, a in avis.items() if a.get("acquitte")})
+        _l, _m, par_evenement, plafond, _c = sup.CATEGORIES["disque"]
+        for p in pertes:
+            if p["cle"] == "journal:disque":
+                p["points"] = min(plafond, round(par_evenement * g.get("nouveaux", g["nombre"]) * reste / total))
+        pertes = [p for p in pertes if p["points"] > 0]
     solutions_pc.ajouter(pertes, journal, constats)
-    disque_mourant = any(a["niveau"] == "critique" for a in avis.values())
+    disque_mourant = any(a["niveau"] == "critique" and not a.get("acquitte") for a in avis.values())
     for p in pertes:
         p["urgence"] = urgence(p["cle"], disque_mourant)
     total = sup.trois_scores(pertes)
@@ -1358,12 +1373,13 @@ def enregistrer_routes(app: web.Application, ctrl, page_avec_nonce) -> None:
 
     async def post_acquitter(requete):
         corps = await requete.json()
-        if not isinstance(corps, dict) or corps.get("genre") not in ("pilote", "faille") or not isinstance(corps.get("nom"), str) or not isinstance(corps.get("oui"), bool):
+        if not isinstance(corps, dict) or corps.get("genre") not in ("pilote", "faille", "disque") or not isinstance(corps.get("nom"), str) or not isinstance(corps.get("oui"), bool):
             return web.json_response({"erreur": "Requête invalide."}, status=400)
         try:
             brut = _lire(FICHIER_MAJ, {}) or {}
             pilotes = acquits_pc.annoter_pilotes((await inventaire())["pilotes"], brut.get("pilotes_wu")) if corps["genre"] == "pilote" else []
-            noms = acquits_pc.acquitter(corps["genre"], corps["nom"], corps["oui"], pilotes, brut.get("failles") or [])
+            avis = disques_pc.avis((await inventaire())["disques"], sup.JOURNAL["donnees"]) if corps["genre"] == "disque" else None
+            noms = acquits_pc.acquitter(corps["genre"], corps["nom"], corps["oui"], pilotes, brut.get("failles") or [], avis)
         except (ValueError, RuntimeError) as err:
             return web.json_response({"erreur": str(err)}, status=400)
         config.journaliser_action(requete["utilisateur"], f"Monitoring PC : {'acquitté' if corps['oui'] else 'remis à traiter'}", ", ".join(noms)[:300])

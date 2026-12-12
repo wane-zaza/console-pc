@@ -673,7 +673,7 @@ function rendrePriorite(s) {
   z.hidden = false; z.className = "verre carte " + (p ? p.urgence : "");
   if (!p) return poser(z, `<b class="bon">Rien d'urgent</b><p class="sous" style="margin:4px 0 0">Ton PC va bien.${s.pertes.length ? " Le reste de la liste, c'est du confort." : ""}</p>`);
   // Disque mourant : jamais la réparation en premier bouton (elle force sur le disque et peut l'achever avant la sauvegarde)
-  const mourant = p.cle === "journal:disque" && Object.values(s.avis_disques || {}).some(a => a.niveau === "critique");
+  const mourant = p.cle === "journal:disque" && Object.values(s.avis_disques || {}).some(a => a.niveau === "critique" && !a.acquitte);
   const sol = mourant ? { etapes: p.solution?.etapes, boutons: [{ libelle: "Voir quel disque sauvegarder", type: "aller", onglet: "disques" }, ...(p.solution?.boutons || []).filter(b => b.type === "corriger").map(b => ({ ...b, confirmer: "J'ai sauvegardé, lancer" }))] } : p.solution || {}, etapes = sol.etapes || [];
   poser(z, `<div class="etiquette">${p.urgence === "urgent" ? `<span class="mauvais">Urgent</span> · à faire maintenant` : "À faire en premier"}</div><b style="display:block; margin-top:6px">${esc(p.texte)}</b>
     ${etapes.length ? `<ol class="sous sol">${etapes.slice(0, 3).map(x => `<li>${esc(x.replace(/^\d+\.\s*/, ""))}</li>`).join("")}</ol>` : ""}
@@ -1012,7 +1012,10 @@ function rendreSanteMateriel() {
 // Santé d'un disque : avis du serveur (journal Windows + compteurs d'usure), pas seulement ce que dit Windows.
 function santeDuDisque(d) {
   const a = ETAT.score.avis_disques?.[d.id] || {}, [classe, nom] = { ok: ["bon", "bonne"], surveiller: ["moyen", "à surveiller"], critique: ["mauvais", "à remplacer"] }[a.niveau] || ["", "bonne selon Windows"];
-  return `<span class="${classe}">${nom}</span>${a.raisons?.length ? `<br><small class="vide">${esc(a.raisons.join(", "))}</small>` : ""}${a.heures ? `<br><small class="vide">allumé ${Math.round(a.heures / 24)} jours au total</small>` : ""}`;
+  const cle = d.id + "|" + d.nom, malade = ["critique", "surveiller"].includes(a.niveau);
+  const acq = a.acquitte ? `<br><span class="badge info">acquitté le ${esc(a.acquitte.slice(0, 10))}</span> ${boutonAction({ libelle: "Annuler", type: "acquitter", genre: "disque", nom: cle, oui: false })}<br><small class="vide">Ne compte plus dans la note. Revient s'il s'abîme encore, si Windows le signale ou dans 30 jours.</small>`
+    : malade ? `<br>${boutonAction({ libelle: "Acquitter", type: "acquitter", genre: "disque", nom: cle, oui: true, confirmer: "Sûr ? Il ne comptera plus", detail: "Tu es au courant et tu t'en occupes : le disque ne baisse plus la note." })}` : "";
+  return `<span class="${classe}">${nom}</span>${acq}${a.raisons?.length ? `<br><small class="vide">${esc(a.raisons.join(", "))}</small>` : ""}${a.heures ? `<br><small class="vide">allumé ${Math.round(a.heures / 24)} jours au total</small>` : ""}`;
 }
 function carteUsure() {
   const m = ETAT.smart || {};
@@ -1174,7 +1177,7 @@ function solution(s, cle) {
   return `<details class="solution" data-cle="${esc(cle)}"${DEPLIES.has(cle) ? " open" : ""}><summary>Comment corriger</summary>${(s.etapes || []).length ? `<ol>${s.etapes.map(x => `<li>${esc(x.replace(/^\d+\.\s*/, ""))}</li>`).join("")}</ol>` : ""}
     ${(s.boutons || []).length ? `<div class="actions">${s.boutons.map(boutonAction).join("")}</div>` : ""}</details>`;
 }
-const CONFIRMER = b => b.uac || ["vider_temp", "traces", "demarrage_supprimer"].includes(b.type);
+const CONFIRMER = b => b.uac || ["vider_temp", "traces", "demarrage_supprimer"].includes(b.type) || (b.type === "acquitter" && b.oui);
 document.addEventListener("click", async e => {
   const x = e.target.closest("[data-action]"); if (!x || x.disabled) return;
   const b = JSON.parse(x.dataset.action);
@@ -1186,7 +1189,8 @@ document.addEventListener("click", async e => {
   x.disabled = true;
   const appel = { installer: () => poster("/api/pc/installer", b.corps), rechercher: () => poster("/api/pc/rechercher"), traiter: () => poster("/api/pc/traiter", { categorie: b.cle }),
     corriger: () => poster("/api/pc/securite/corriger", { ids: b.ids }), vider_temp: () => poster("/api/pc/nettoyage/temp"), ventilation: () => poster("/api/pc/ventilation", { mode: b.mode }),
-    demarrage: () => poster("/api/pc/demarrage", { id: b.id, actif: b.actif }), traces: () => poster("/api/pc/demarrage/traces"), demarrage_supprimer: () => poster("/api/pc/demarrage/supprimer", { id: b.id }), analyser: () => poster("/api/pc/securite/analyser") }[b.type];
+    demarrage: () => poster("/api/pc/demarrage", { id: b.id, actif: b.actif }), traces: () => poster("/api/pc/demarrage/traces"), demarrage_supprimer: () => poster("/api/pc/demarrage/supprimer", { id: b.id }), analyser: () => poster("/api/pc/securite/analyser"),
+    acquitter: () => poster("/api/pc/acquitter", { genre: b.genre, nom: b.nom, oui: b.oui }) }[b.type];
   try { const r = await appel(); toast(r.message || "Fait."); suivre(); rendreBouton(x); }
   catch (err) { toast("Erreur : " + err.message); x.disabled = false; }
 });

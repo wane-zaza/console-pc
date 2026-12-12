@@ -1,6 +1,7 @@
 {
-  "version": "1.5.1",
+  "version": "1.5.2",
   "nouveautes": [
+    "Disque mourant déjà connu : bouton « Acquitter » dans l'onglet Disques, il ne bloque plus la note (revient s'il s'abîme encore)",
     "Vue d'ensemble : quand un problème urgent bloque la note à 60, la page dit lequel",
     "Thèmes refaits : pluie de code, écran à tube, soleil néon, radar, plan d'atelier",
     "Failles : les mises à jour sont recherchées même après un acquittement, et toutes les failles peuvent être acquittées",

@@ -1,8 +1,9 @@
-"""Monitoring PC : ce que l'utilisateur a acquitté faute de mise à jour (vieux pilotes) ou choisi de ne plus compter (failles).
+"""Monitoring PC : ce que l'utilisateur a acquitté faute de mise à jour (vieux pilotes) ou choisi de ne plus compter (failles, disque mourant déjà connu).
 Un acquittement vaut pour la version (et les failles) vues ce jour-là : tout changement le fait tomber."""
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta
 
 import config
 
@@ -15,7 +16,26 @@ def _lire() -> dict:
     except (OSError, ValueError):
         d = {}
     d = d if isinstance(d, dict) else {}
-    return {k: d[k] if isinstance(d.get(k), dict) else {} for k in ("pilotes", "failles")}
+    return {k: d[k] if isinstance(d.get(k), dict) else {} for k in ("pilotes", "failles", "disques")}
+
+
+DISQUE_JOURS = 30
+
+
+def cle_disque(i: str, a: dict) -> str:
+    return f"{i}|{a.get('nom')}"                        # numéro + modèle : deux disques du même modèle restent distincts
+
+
+def disques_acquittes(avis: dict) -> dict:
+    """{numéro: acquittement} encore valables. Un disque revient s'il s'abîme encore (secteurs en hausse de plus d'un quart), si Windows se met
+    à le signaler, ou au bout de 30 jours (« je m'en occupe » ne doit pas devenir « oublié »)."""
+    acquits, res = _lire()["disques"], {}
+    limite = (datetime.now() - timedelta(days=DISQUE_JOURS)).strftime("%Y-%m-%d")
+    for i, a in avis.items():
+        r = acquits.get(cle_disque(i, a))
+        if isinstance(r, dict) and str(r.get("date", "")) >= limite and (a.get("secteurs") or 0) <= (r.get("secteurs") or 0) * 1.25 + 20 and (r.get("windows") or not a.get("windows")):
+            res[i] = r
+    return res
 
 
 def _hwid(p: dict) -> str:
@@ -48,7 +68,7 @@ def separer_failles(failles: list[dict]) -> tuple[list[dict], list[dict]]:
     return reste, faites
 
 
-def acquitter(genre: str, nom: str, oui: bool, pilotes: list[dict], failles: list[dict]) -> list[str]:
+def acquitter(genre: str, nom: str, oui: bool, pilotes: list[dict], failles: list[dict], avis: dict | None = None) -> list[str]:
     """Acquitte (ou annule) un élément, ou tous les pilotes sans mise à jour avec le nom « tout ». `pilotes` déjà annotés. -> noms touchés."""
     d = _lire()
     noms: list[str] = []
@@ -68,6 +88,14 @@ def acquitter(genre: str, nom: str, oui: bool, pilotes: list[dict], failles: lis
                 d["failles"][nom] = {"version": groupe[0].get("version"), "cves": sorted(f["cve"] for f in groupe), "proposee": _proposee(groupe[0])}
             else:
                 d["failles"].pop(nom, None)
+    elif genre == "disque":
+        i, a = next(((i, a) for i, a in (avis or {}).items() if cle_disque(i, a) == nom), (None, None))
+        if oui and a and a.get("niveau") in ("critique", "surveiller"):
+            d["disques"][nom] = {"date": datetime.now().strftime("%Y-%m-%d %H:%M"), "secteurs": a.get("secteurs") or 0, "windows": bool(a.get("windows"))}
+            noms = [str(a.get("nom"))]
+        elif not oui and nom in d["disques"]:
+            d["disques"].pop(nom)
+            noms = [nom.split("|", 1)[-1]]
     if not noms:
         raise ValueError("Rien à acquitter : lance d'abord la recherche, ou une mise à jour est disponible.")
     config.ecrire_atomique(FICHIER, json.dumps(d, ensure_ascii=False))

@@ -121,7 +121,8 @@ def pour(cle: str, journal: dict | None, constats: list | None) -> dict:
                 "boutons": [_b("Mode ventilateur Turbo", "ventilation", mode="turbo")]}
     if cle.startswith(("disque_sante:", "ssd_use:", "disque_panne:")):
         return {"etapes": ["1. Sauvegarde son contenu dès maintenant.", "2. Prévois son remplacement : copie ensuite tout sur le nouveau disque (logiciel gratuit du fabricant, ex. Samsung Data Migration, Acronis pour WD/Crucial).",
-                           "3. Garde l'ancien pour des données sans importance seulement."], "boutons": [_b("Voir les disques", "aller", onglet="disques")]}
+                           "3. Garde l'ancien pour des données sans importance seulement.",
+                           "Tu es déjà au courant ? Onglet Disques, « Acquitter » : il ne baissera plus la note tant qu'il ne s'abîme pas davantage."], "boutons": [_b("Voir les disques", "aller", onglet="disques")]}
     if cle.startswith("disque_use:"):
         return {"etapes": ["Il marche encore, mais garde une copie de ce qui compte dessus.", "Relis ses compteurs dans un mois : si les chiffres montent, remplace-le."],
                 "boutons": [_b("Voir les disques", "aller", onglet="disques")]}
